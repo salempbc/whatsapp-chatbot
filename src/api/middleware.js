@@ -1,13 +1,10 @@
 import crypto from "crypto";
-import { isAdmin } from "../bot/guard.js";
 import {
-  getCachedUserRole,
-  getCachedUserPermissions,
   getDefaultPermissions,
-  hasUserPermission,
   getAuthoritativeUser
 } from "../services/userService.js";
 import { getSession, validateCsrfToken } from "../services/sessionService.js";
+import { safeEqual, isTestRuntime } from "./security.js";
 
 /**
  * Robust zero-dependency cookie parser helper.
@@ -53,7 +50,7 @@ export const verifyTelegramWebAppData = async (req, res, next) => {
 
     // CSRF Protection for state-changing requests authenticated via cookie
     // Exception: /auth/verify is a session verification read (not a state mutation)
-    const isVerifyRoute = req.path === "/auth/verify" || req.originalUrl?.includes("/auth/verify");
+    const isVerifyRoute = req.path === "/auth/verify";
     if (!isVerifyRoute && ["POST", "PUT", "DELETE", "PATCH"].includes(req.method)) {
       const csrfHeader = req.headers["x-csrf-token"];
       if (!validateCsrfToken(session.csrfToken, csrfHeader)) {
@@ -70,6 +67,7 @@ export const verifyTelegramWebAppData = async (req, res, next) => {
 
       req.user = {
         id: authUser.id,
+        name: authUser.name,
         role: authUser.role,
         permissions: authUser.permissions,
         authMode: "cookie"
@@ -107,6 +105,7 @@ export const verifyTelegramWebAppData = async (req, res, next) => {
 
       req.user = {
         id: authUser.id,
+        name: authUser.name,
         role: authUser.role,
         permissions: authUser.permissions,
         authMode: "bearer_session"
@@ -118,10 +117,9 @@ export const verifyTelegramWebAppData = async (req, res, next) => {
   }
 
   // B2. Standalone timing-safe ADMIN_SECRET check (for testing / direct programmatic callers)
-  if (process.env.ADMIN_SECRET && process.env.ADMIN_SECRET.length >= 8) {
+  if (isTestRuntime() && process.env.ADMIN_SECRET && process.env.ADMIN_SECRET.length >= 8) {
     if (
-      bearerToken.length === process.env.ADMIN_SECRET.length &&
-      crypto.timingSafeEqual(Buffer.from(bearerToken), Buffer.from(process.env.ADMIN_SECRET))
+      safeEqual(bearerToken, process.env.ADMIN_SECRET)
     ) {
       req.user = {
         id: process.env.ADMIN_ID || "admin",
@@ -156,16 +154,15 @@ export const verifyTelegramWebAppData = async (req, res, next) => {
     const calculatedHash = crypto.createHmac("sha256", secretKey).update(dataCheckString).digest("hex");
 
     const hashOk =
-      hash.length === calculatedHash.length &&
-      crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(calculatedHash));
+      safeEqual(hash, calculatedHash);
 
     if (!hashOk) {
       return res.status(403).json({ error: "Invalid signature" });
     }
 
-    // Freshness validation window: 24h (-300s to +86400s)
+    // Freshness validation: 15 minutes, allowing 5 minutes clock skew.
     const authDate = Number(urlParams.get("auth_date"));
-    if (!Number.isFinite(authDate) || Date.now() / 1000 - authDate > 86400 || Date.now() / 1000 - authDate < -300) {
+    if (!Number.isFinite(authDate) || Date.now() / 1000 - authDate > 900 || Date.now() / 1000 - authDate < -300) {
       return res.status(403).json({ error: "Session expired or invalid timestamp" });
     }
 
@@ -176,20 +173,16 @@ export const verifyTelegramWebAppData = async (req, res, next) => {
     }
 
     const user = JSON.parse(userJson);
-    if (!user.id || !isAdmin(user.id)) {
-      return res.status(403).json({ error: "Not authorized (Admin only)" });
+    const identity = await getAuthoritativeUser(user.id);
+    if (!identity || identity.status !== "active") {
+      return res.status(403).json({ error: "Not authorized" });
     }
-
-    const isSuper = process.env.ADMIN_ID && String(user.id).trim() === String(process.env.ADMIN_ID).trim();
-    const userRole = isSuper ? "superadmin" : (getCachedUserRole(user.id) || "admin");
-    const userPermissions = isSuper
-      ? getDefaultPermissions("superadmin")
-      : (getCachedUserPermissions(user.id) || getDefaultPermissions(userRole));
-
     req.user = {
-      ...user,
-      role: userRole,
-      permissions: userPermissions,
+      id: identity.id,
+      telegramId: identity.telegramId,
+      name: identity.name,
+      role: identity.role,
+      permissions: identity.permissions,
       authMode: "telegram"
     };
 
@@ -217,7 +210,7 @@ export const requirePermission = (permissionKey) => (req, res, next) => {
   }
 
   const keys = Array.isArray(permissionKey) ? permissionKey : [permissionKey];
-  const hasAny = keys.some((k) => hasUserPermission(req.user.id, k));
+  const hasAny = keys.some((k) => req.user.permissions?.[k] === true);
 
   if (hasAny) {
     return next();

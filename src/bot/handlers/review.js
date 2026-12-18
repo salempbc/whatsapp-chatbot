@@ -23,7 +23,7 @@ const escapeHtml = (text = "") => {
  */
 export const reviewSummaryScreen = async () => {
   const dateKey = getTodayKey();
-  const year = new Date().getFullYear();
+  const year = Number(new Intl.DateTimeFormat("en-IN", {year:"numeric",timeZone:"Asia/Kolkata"}).format(new Date()));
   const greetings = await GreetingLog.find({ dateKey, year }).sort({ createdAt: 1 });
 
   let text = `<b>📋 Today's Greeting Review & WhatsApp Prep</b>\n`;

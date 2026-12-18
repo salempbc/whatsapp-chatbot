@@ -61,9 +61,7 @@ test("HTTP Endpoints: /ping, /api/ping, /api/diagnostics, webhook and auth", asy
     assert.equal(resDiag.status, 200);
     const diagData = await resDiag.json();
     assert.ok(["healthy", "degraded"].includes(diagData.status));
-    assert.ok(typeof diagData.uptimeSeconds === "number");
-    assert.ok(typeof diagData.memory === "object");
-    assert.ok(typeof diagData.nodeVersion === "string");
+    assert.deepEqual(Object.keys(diagData), ["status"]);
     const rawDiag = JSON.stringify(diagData);
     assert.equal(rawDiag.includes("TEST_BOT_TOKEN_FOR_API"), false, "Diagnostics must never leak BOT_TOKEN");
     assert.equal(rawDiag.includes("mongodb"), false, "Diagnostics must never leak MONGO_URI");

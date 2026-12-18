@@ -1,7 +1,7 @@
 import fs from "fs";
 import Member from "../../models/Member.js";
 import { exportMembersToCSV } from "../../services/exportService.js";
-import { createDatabaseDump } from "../../services/backupService.js";
+import { verifyBackupIntegrity } from "../../services/backupService.js";
 import { renderScreen } from "../ui.js";
 
 const exportOptionsScreen = () => ({
@@ -55,37 +55,12 @@ export const exportCallbacks = {
   },
 
   "export:backup": async ({ bot, chatId, messageId }) => {
+    const health = await verifyBackupIntegrity().catch(() => ({healthy:false}));
     await renderScreen(bot, chatId, messageId, {
-      text: "<b>⏳ Generating Full Database Backup...</b>\n<i>Exporting all collections and compressing to .json.gz archive...</i>",
-      keyboard: []
+      text: health.healthy
+        ? "<b>Encrypted backup authenticated</b>\nPerform a separate restore rehearsal before relying on recovery."
+        : "<b>No verified local encrypted backup</b>\nCheck the scheduled backup workflow. Database archives are not sent through Telegram.",
+      keyboard: [[{ text: "Back", callback_data: "export:run" }]]
     });
-
-    try {
-      const dump = await createDatabaseDump();
-      await bot.sendDocument(chatId, dump.filePath, {
-        caption: `📦 <b>SPBC Database Backup</b>\n\n` +
-                 `• <b>Collections:</b> ${dump.collectionsCount}\n` +
-                 `• <b>Total Records:</b> ${dump.totalRecords}\n` +
-                 `• <b>Size:</b> ${(dump.sizeBytes / 1024).toFixed(1)} KB\n` +
-                 `• <b>Format:</b> Compressed JSON (.json.gz)\n\n` +
-                 `<i>Keep this file secure. To restore, unpack and import using MongoDB tools.</i>`,
-        parse_mode: "HTML"
-      });
-
-      await renderScreen(bot, chatId, messageId, {
-        text: `<b>✅ Database Backup Complete!</b>\n<i>Archive sent directly to your chat (${(dump.sizeBytes / 1024).toFixed(1)} KB).</i>`,
-        keyboard: [
-          [{ text: "📤 Export Menu", callback_data: "export:run" }],
-          [{ text: "🏠 Return to Dashboard", callback_data: "home:show" }]
-        ]
-      });
-
-      fs.unlink(dump.filePath, () => {});
-    } catch (err) {
-      await renderScreen(bot, chatId, messageId, {
-        text: `❌ <b>Backup failed:</b> ${err.message}`,
-        keyboard: [[{ text: "🔙 Back", callback_data: "export:run" }]]
-      });
-    }
   }
 };

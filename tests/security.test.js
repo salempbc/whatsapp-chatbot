@@ -53,7 +53,7 @@ test("Security Guard: adminOnly wraps and rejects unauthorized calls", () => {
   process.env.ADMIN_ID = orig;
 });
 
-test("Security Middleware: WebApp initData HMAC verification and expiration", () => {
+test("Security Middleware: WebApp initData HMAC verification and expiration", async () => {
   const botToken = "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11";
   const adminId = "5551234";
   const adminSecret = "a_very_secret_and_complex_admin_key_32bytes";
@@ -76,13 +76,13 @@ test("Security Middleware: WebApp initData HMAC verification and expiration", ()
       return { json: (d) => { jsonNoAuth = d; } };
     }
   };
-  verifyTelegramWebAppData(reqNoAuth, resNoAuth, () => {});
+  await verifyTelegramWebAppData(reqNoAuth, resNoAuth, () => {});
   assert.equal(statusNoAuth, 401, "Missing auth header must return 401");
 
   // 2. Standalone admin secret header
   const reqSecret = { headers: { authorization: `Bearer ${adminSecret}` } };
   let nextCalled = false;
-  verifyTelegramWebAppData(reqSecret, {}, () => { nextCalled = true; });
+  await verifyTelegramWebAppData(reqSecret, {}, () => { nextCalled = true; });
   assert.equal(nextCalled, true, "Valid ADMIN_SECRET bearer token must allow access");
 
   // 3. Forged WebApp initData
@@ -95,7 +95,7 @@ test("Security Middleware: WebApp initData HMAC verification and expiration", ()
       return { json: () => {} };
     }
   };
-  verifyTelegramWebAppData(reqForged, resForged, () => {});
+  await verifyTelegramWebAppData(reqForged, resForged, () => {});
   assert.equal(statusForged, 403, "Forged HMAC signature must return 403");
 
   // 4. Valid signed HMAC with unauthorized user ID
@@ -124,7 +124,7 @@ test("Security Middleware: WebApp initData HMAC verification and expiration", ()
       return { json: () => {} };
     }
   };
-  verifyTelegramWebAppData(reqUnauthAdmin, resUnauthAdmin, () => {});
+  await verifyTelegramWebAppData(reqUnauthAdmin, resUnauthAdmin, () => {});
   assert.equal(statusUnauthAdmin, 403, "Non-admin valid Telegram user must be rejected with 403");
 
   // 5. Valid signed HMAC with authorized admin ID
@@ -145,7 +145,7 @@ test("Security Middleware: WebApp initData HMAC verification and expiration", ()
 
   const reqAdmin = { headers: { authorization: `Bearer ${adminParams.toString()}` } };
   let adminNextCalled = false;
-  verifyTelegramWebAppData(reqAdmin, {}, () => { adminNextCalled = true; });
+  await verifyTelegramWebAppData(reqAdmin, {}, () => { adminNextCalled = true; });
   assert.equal(adminNextCalled, true, "Correctly signed admin WebApp data must pass verification");
 
   process.env.BOT_TOKEN = origToken;

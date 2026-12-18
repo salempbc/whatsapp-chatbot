@@ -1,6 +1,8 @@
 import crypto from "crypto";
 import mongoose from "mongoose";
 import AdminSession from "../models/AdminSession.js";
+import { isTestRuntime, safeEqual } from "../api/security.js";
+const tokenHash = value => crypto.createHash("sha256").update(value).digest("hex");
 
 /* In-memory session cache for low-latency lookup and unit-test execution */
 const sessionCache = new Map();
@@ -30,16 +32,13 @@ export const createSession = async ({
     createdAt: new Date()
   };
 
-  // Cache in-memory
-  sessionCache.set(sessionId, sessionData);
-
-  // Persist to MongoDB if connection is ready
+  const stored = { ...sessionData, sessionId: tokenHash(sessionId) };
   if (mongoose.connection?.readyState === 1) {
-    try {
-      await AdminSession.create(sessionData);
-    } catch (err) {
-      console.warn("⚠️ [SESSION] Could not persist session to MongoDB:", err.message);
-    }
+    await AdminSession.create(stored);
+  } else if (isTestRuntime()) {
+    sessionCache.set(stored.sessionId, stored);
+  } else {
+    throw Object.assign(new Error("Session store unavailable"), { status: 503 });
   }
 
   return {
@@ -58,7 +57,7 @@ export const createSession = async ({
  */
 export const getSession = async (sessionId) => {
   if (!sessionId || typeof sessionId !== "string") return null;
-  const cleanId = sessionId.trim();
+  const cleanId = tokenHash(sessionId.trim());
 
   // 1. Authoritative check via MongoDB shared store when connected
   if (mongoose.connection?.readyState === 1) {
@@ -75,7 +74,6 @@ export const getSession = async (sessionId) => {
         return null;
       }
       // Synchronize in-memory cache with authoritative record
-      sessionCache.set(cleanId, doc);
       return doc;
     } catch (err) {
       console.error("❌ [SESSION] Authoritative session lookup failed:", err.message);
@@ -85,6 +83,7 @@ export const getSession = async (sessionId) => {
   }
 
   // 2. Fallback when MongoDB is offline / disconnected (e.g. testing)
+  if (!isTestRuntime()) return null;
   const cached = sessionCache.get(cleanId);
   if (cached) {
     if (new Date() > new Date(cached.expiresAt)) {
@@ -102,15 +101,11 @@ export const getSession = async (sessionId) => {
  */
 export const destroySession = async (sessionId) => {
   if (!sessionId || typeof sessionId !== "string") return;
-  const cleanId = sessionId.trim();
+  const cleanId = tokenHash(sessionId.trim());
   sessionCache.delete(cleanId);
 
   if (mongoose.connection?.readyState === 1) {
-    try {
-      await AdminSession.deleteOne({ sessionId: cleanId });
-    } catch (err) {
-      console.warn("⚠️ [SESSION] Could not delete session from DB:", err.message);
-    }
+    await AdminSession.deleteOne({ sessionId: cleanId });
   }
 };
 
@@ -130,11 +125,7 @@ export const destroyUserSessions = async (userId) => {
 
   // Delete from shared MongoDB store so all instances immediately reject subsequent requests
   if (mongoose.connection?.readyState === 1) {
-    try {
-      await AdminSession.deleteMany({ userId: uid });
-    } catch (err) {
-      console.warn("⚠️ [SESSION] Could not delete user sessions from DB:", err.message);
-    }
+    await AdminSession.deleteMany({ userId: uid });
   }
 };
 
@@ -145,8 +136,7 @@ export const validateCsrfToken = (expectedToken, suppliedToken) => {
   if (!expectedToken || !suppliedToken) return false;
   const expStr = String(expectedToken).trim();
   const supStr = String(suppliedToken).trim();
-  if (expStr.length !== supStr.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(expStr), Buffer.from(supStr));
+  return safeEqual(expStr, supStr);
 };
 
 /**

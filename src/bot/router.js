@@ -1,4 +1,4 @@
-import { isAdmin } from "./guard.js";
+import { getAuthoritativeUser } from "../services/userService.js";
 import { getState, clearState } from "./session.js";
 import { homeCallbacks } from "./handlers/home.js";
 import { membersCallbacks, membersStateHandlers, handlePhotoUpload } from "./handlers/members.js";
@@ -65,16 +65,28 @@ export const resolveCallbackHandler = (callbackData, routes = callbackRoutes) =>
   return { handler: null, args: [] };
 };
 
+export const permissionForBotRoute = route => {
+  if (/^members:(?:trash|trashed|restore|delete|delyes)(?::|$)/.test(route)) return "canDeleteMembers";
+  const group = route.split(/[:.]/)[0];
+  return { members:"canManageMembers", addmember:"canManageMembers", templates:"canManageTemplates", events:"canManageEvents", calendar:"canManageEvents", tasks:"canManageTasks", stats:"canViewAnalytics", export:"canExportData", upcoming:"canSendGreetings", review:"canSendGreetings", settings:"canEditSettings", users:"canManageUsers", auth:"canManageUsers", bible:"canSendGreetings", memorial:"canManageMembers", bulletin:"canManageEvents" }[group];
+};
+const permitted = async (id, route) => {
+  const user = await getAuthoritativeUser(id).catch(() => null);
+  if (!user) return false;
+  const permission = permissionForBotRoute(route);
+  return !permission || user.role === "superadmin" || user.permissions?.[permission] === true;
+};
+
 export const registerRouter = (bot) => {
   bot.on("callback_query", async (q) => {
-    if (!q.data || !q.message) return;
+    if (!q.data || !q.message || q.message.chat.type !== "private") return;
 
     const chatId = q.message.chat.id;
     const messageId = q.message.message_id;
 
     // Allow public access request button; all other actions require admin privileges
-    const isPublicCallback = q.data.startsWith("auth:request");
-    if (!isPublicCallback && !isAdmin(q.from?.id)) {
+    const isPublicCallback = q.data === "auth:request";
+    if (!isPublicCallback && !(await permitted(q.from?.id, q.data))) {
       bot.answerCallbackQuery(q.id, { text: "❌ Unauthorized access", show_alert: true }).catch(() => {});
       return;
     }
@@ -117,10 +129,7 @@ export const registerRouter = (bot) => {
   });
 
   bot.on("message", async (msg) => {
-    if (!msg.text) return;
-    if (!isAdmin(msg.from?.id)) {
-      return;
-    }
+    if (!msg.text || msg.chat.type !== "private") return;
 
     const chatId = msg.chat.id;
 
@@ -130,7 +139,7 @@ export const registerRouter = (bot) => {
     }
 
     const state = getState(chatId);
-    if (!state) return;
+    if (!state || !(await permitted(msg.from?.id, state.type))) return;
 
     const handler = stateRoutes[state.type];
     if (!handler) return;
@@ -157,7 +166,7 @@ export const registerRouter = (bot) => {
   });
 
   bot.on("photo", async (msg) => {
-    if (!isAdmin(msg.from?.id)) return;
+    if (msg.chat.type !== "private" || !(await permitted(msg.from?.id, "members.photo"))) return;
 
     const chatId = msg.chat.id;
     const state = getState(chatId);

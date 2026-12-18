@@ -14,7 +14,7 @@ const run = async () => {
 
   try {
     console.log("Connecting to MongoDB...");
-    await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 15000 });
+    await mongoose.connect(mongoUri, { dbName: process.env.MONGO_DB_NAME || "whatsapp-chatbot", serverSelectionTimeoutMS: 15000 });
     console.log("✅ Connected successfully. Generating database dump...");
 
     const backupsDir = path.resolve(process.cwd(), "backups");

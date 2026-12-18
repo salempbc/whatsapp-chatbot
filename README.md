@@ -1,6 +1,6 @@
 # Salem Primitive Baptist Church (SPBC) CMS Telegram Bot & WebApp
 
-A dedicated, private, admin-only Church Management System and administrative assistant for **Salem Primitive Baptist Church (SPBC)**. Built with Node.js 20+, Express, grammY/node-telegram-bot-api, MongoDB Atlas, Vue 3, and Tailwind CSS.
+A dedicated, private, admin-only Church Management System and administrative assistant for **Salem Primitive Baptist Church (SPBC)**. Built with Node.js 22.13+/24+, Express, grammY/node-telegram-bot-api, MongoDB Atlas, Vue 3, and Tailwind CSS.
 
 ## 🎯 Purpose & Operating Model
 The bot serves church administrators by:
@@ -13,10 +13,10 @@ The bot serves church administrators by:
 ---
 
 ## 🛠 Technology Stack
-- **Runtime:** Node.js 20+ (ES Modules)
+- **Runtime:** Node.js 22.13+/24+ (ES Modules)
 - **Telegram Bot:** `node-telegram-bot-api` / grammY compatible router
 - **Backend Framework:** Express.js 4 (embedded with API rate limiting and Helmet headers)
-- **Database & ODM:** MongoDB Atlas + Mongoose 8/9
+- **Database & ODM:** MongoDB Atlas + Mongoose 9
 - **Scheduling:** `node-cron` with timezone set to `Asia/Kolkata` (IST)
 - **Frontend Admin Panel:** Vue 3 Composition API + Tailwind CSS
 - **AI Engine:** Google Gemini (`gemini-1.5-flash`) with prompt sanitization, persistent cache, and curated canonical Tamil fallbacks
@@ -27,7 +27,7 @@ The bot serves church administrators by:
 ## 🚀 Quick Start & Setup
 
 ### 1. Prerequisites
-- Node.js 20.x or higher
+- Node.js 22.13+ or Node.js 24+
 - MongoDB instance (local or Atlas URI)
 - Telegram Bot Token from [@BotFather](https://t.me/BotFather)
 - Telegram User ID of the church administrator (obtain from [@userinfobot](https://t.me/userinfobot))
@@ -52,7 +52,7 @@ GEMINI_MODEL=gemini-1.5-flash
 ### 3. Installation & Run
 ```bash
 # Install dependencies
-npm install
+npm ci
 
 # Build the Vue frontend (Vite -> dist/); required before `npm start`
 npm run build
@@ -73,8 +73,8 @@ npm start
 ---
 
 ## 🔒 Security Architecture
-- **Fail-Closed Guard:** Rejects all user commands and callback queries if `ADMIN_ID` is missing, malformed, or doesn't match the incoming user ID.
-- **Telegram WebApp HMAC Verification:** Validates `window.Telegram.WebApp.initData` with SHA-256 HMAC signature checking, 24-hour replay protection window, and server-side admin ID validation.
+- **Fail-Closed Guard:** Private-chat access requires the environment administrator or an active authorized church leader; web requests and bot callbacks enforce granular permissions.
+- **Telegram WebApp HMAC Verification:** Validates `window.Telegram.WebApp.initData` with SHA-256 HMAC signature checking, 15-minute freshness window, and server-side admin ID validation.
 - **Broadcast Elimination:** The morning job dispatches private interactive review cards solely to `ADMIN_ID`. No automated public broadcasts occur.
 - **CSV Formula Neutralization:** All spreadsheet exports neutralize spreadsheet formulas (prefixing `=,+,-,@`) to prevent Excel injection.
 
@@ -111,3 +111,14 @@ Detailed technical specifications are located in the `docs/` directory:
 - [Testing & Quality Assurance](docs/TESTING.md)
 - [Changelog](docs/CHANGELOG.md)
 - [Final Engineering Audit Report](docs/FINAL_ENGINEERING_REPORT.md)
+
+
+## Modernised workspace and release checks
+
+- Desktop sidebar and mobile navigation use real routes: `/today`, `/people`, `/calendar`, `/greetings`, `/tasks`, `/reports`, `/templates`, `/settings`. The Express SPA serves deep links.
+- The browser loads the current user before requesting feature data. Private records are never stored as offline caches. A disconnected workspace is not a substitute for server authentication.
+- `GET /api/greetings/today` only reads records; `POST /api/greetings/today/prepare` creates missing drafts. Sharing remains a manual administrator action; the system records that choice and never claims it delivered WhatsApp messages.
+- `/ping` is liveness; `/readyz` is database readiness.
+- Run `npm test`, `npm run check`, `npm run build`. For synthetic desktop/mobile browser tests, install Python Playwright and Chromium, then run `python tools/ui-smoke.py`. CI does this automatically. Optional `PLAYWRIGHT_CHROMIUM_EXECUTABLE` selects a local Chromium.
+- Before deploying, configure `BACKUP_ENCRYPTION_KEY` in the backup workflow and the appropriate runtime, confirm that `MONGO_DB_NAME` exactly matches the existing database, and test an encrypted recovery in a separate empty database. Existing sessions issued by the old release are invalidated by the new hashed-session format; users must sign in again.
+- Recheck the live Telegram mini-app and private bot integration on staging with a staging bot and synthetic member records before production. Do not deploy against production simply to test the change.

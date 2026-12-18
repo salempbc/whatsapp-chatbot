@@ -8,14 +8,14 @@ import mongoose from "mongoose";
 export const createRouter = () => {
   const router = express.Router();
 
-  for (const verb of ["get", "post", "put", "patch", "delete"]) {
+  for (const verb of ["get", "post", "put", "patch", "delete", "all"]) {
     const register = router[verb].bind(router);
     router[verb] = (path, ...handlers) =>
       register(
         path,
         ...handlers.map((h) =>
           typeof h === "function" && h.length < 4
-            ? (req, res, next) => Promise.resolve(h(req, res, next)).catch(next)
+            ? (req, res, next) => Promise.resolve().then(() => h(req, res, next)).catch(next)
             : h
         )
       );

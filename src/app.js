@@ -10,25 +10,18 @@ import mongoose from "mongoose";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 
-import { initTelegram, stopTelegram, waitForQueueToDrain } from "./bot/index.js";
-import { startScheduler } from "./scheduler/dailyJob.js";
 import apiRouter from "./api/index.js";
-import { connectDB } from "./config/db.js";
-import { initLogger } from "./config/logger.js";
-import { loadAuthorizedUsersCache } from "./services/userService.js";
-import { ensureMemberStatusIntegrity } from "./services/memberService.js";
 import { captureError } from "./services/errorLogService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-console.log("🚀 Starting application...");
-
+export function createApp({ isShuttingDown = () => false, trustProxy = Number(process.env.TRUST_PROXY_HOPS ?? 1) } = {}) {
 const app = express();
 
 /* Standard reverse proxy setup. Trust the first hop (Render / cloud edge proxy)
    so express-rate-limit correctly resolves client IP from X-Forwarded-For. */
-app.set("trust proxy", 1);
+app.set("trust proxy", trustProxy);
 
 // Lightweight health check for uptime pingers (cron-job.org)
 app.get("/ping", (req, res) => res.status(200).send("pong"));
@@ -36,7 +29,7 @@ app.get("/ping", (req, res) => res.status(200).send("pong"));
 /* Readiness probe: 200 only while the database connection is up, so the
    platform stops routing traffic during a DB outage or shutdown. */
 app.get("/readyz", (req, res) => {
-  const ready = mongoose.connection.readyState === 1 && !shuttingDown;
+  const ready = mongoose.connection.readyState === 1 && !isShuttingDown();
   res.status(ready ? 200 : 503).json({ ready });
 });
 
@@ -75,25 +68,6 @@ app.use(helmet({
   },
   xFrameOptions: false
 }));
-
-// Recursive sanitizer to strip MongoDB query operator keys starting with '$' or containing '.'
-const sanitizeMongoInput = (obj) => {
-  if (!obj || typeof obj !== "object") return;
-  for (const key of Object.keys(obj)) {
-    if (key.startsWith("$") || key.includes(".")) {
-      delete obj[key];
-    } else if (typeof obj[key] === "object" && obj[key] !== null) {
-      sanitizeMongoInput(obj[key]);
-    }
-  }
-};
-
-app.use((req, res, next) => {
-  if (req.body) sanitizeMongoInput(req.body);
-  if (req.query) sanitizeMongoInput(req.query);
-  if (req.params) sanitizeMongoInput(req.params);
-  next();
-});
 
 // Rate limiter for API routes to prevent DDoS / Spam
 const apiLimiter = rateLimit({
@@ -173,14 +147,12 @@ app.use((err, req, res, next) => {
   captureError({
     error: err,
     source: "express",
-    endpoint: req.originalUrl || req.path,
+    endpoint: req.path,
     method: req.method,
     statusCode: err.status || 500,
-    userId: req.user?.id || req.headers["x-telegram-user-id"] || "client",
+    userId: req.user?.id || "client",
     userName: req.user?.username || "",
     context: {
-      params: req.params,
-      query: req.query,
       ip: req.ip,
       requestId: req.id,
       userAgent: req.headers["user-agent"]
@@ -189,87 +161,12 @@ app.use((err, req, res, next) => {
 
   if (res.headersSent) return next(err);
   const statusCode = Number(err.status) || 500;
-  const clientMessage = (statusCode >= 500 && process.env.NODE_ENV === "production")
+  const clientMessage = (statusCode >= 500)
     ? "Internal server error"
     : (err.message || "Internal server error");
   res.status(statusCode).json({ error: clientMessage });
 });
 
-/* --- 3. SERVER BOOTSTRAP --- */
-const PORT = process.env.PORT || 3000;
-let server;
 
-connectDB()
-  .then(async () => {
-    await loadAuthorizedUsersCache();
-    await ensureMemberStatusIntegrity();
-    initTelegram();
-    startScheduler();
-    server = app.listen(PORT, () => console.log(`🌍 Web Server & API listening on port ${PORT}`));
-  })
-  .catch((err) => {
-    console.error("💥 Fatal DB connection error:", err);
-  });
-
-/* --- 4. GRACEFUL SHUTDOWN (DATA INTEGRITY) --- */
-let shuttingDown = false;
-
-const shutdown = async (signal) => {
-  /* A second SIGTERM must not run the sequence twice. */
-  if (shuttingDown) return;
-  shuttingDown = true;
-
-  console.log(`\n🛑 Received ${signal}. Starting graceful shutdown...`);
-
-  /* Cloud platforms SIGKILL after a grace period (~30s). Exit on our own
-     terms first so we never die halfway through closing the DB connection. */
-  const hardExit = setTimeout(() => {
-    console.error("⚠️ Graceful shutdown timed out after 20s, exiting now.");
-    process.exit(1);
-  }, 20000);
-  hardExit.unref();
-
-  if (server) {
-    console.log("🔌 Closing HTTP server...");
-    server.close();
-  }
-
-  // 1. Drain any pending messages to Telegram
-  await waitForQueueToDrain();
-
-  // 2. Stop Telegram bot (polling/webhook)
-  await stopTelegram();
-
-  // 3. Safely disconnect database
-  if (mongoose.connection.readyState === 1) {
-    console.log("💾 Disconnecting MongoDB...");
-    await mongoose.connection.close();
-  }
-
-  console.log("✅ Shutdown complete. Exiting.");
-  process.exit(0);
-};
-
-// Listen for process termination signals (SIGTERM / SIGINT)
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT",  () => shutdown("SIGINT"));
-
-// Process-level unhandled exception safety net (resilient crash guard)
-process.on("uncaughtException", (err) => {
-  console.error("💥 [UNCAUGHT EXCEPTION]:", err?.stack || err?.message || err);
-  captureError({
-    error: err,
-    source: "system",
-    endpoint: "process:uncaughtException"
-  }).catch(() => {});
-});
-
-process.on("unhandledRejection", (reason, promise) => {
-  console.error("💥 [UNHANDLED REJECTION]:", reason?.stack || reason?.message || reason);
-  captureError({
-    error: reason instanceof Error ? reason : new Error(String(reason)),
-    source: "system",
-    endpoint: "process:unhandledRejection"
-  }).catch(() => {});
-});
-
+return app;
+}

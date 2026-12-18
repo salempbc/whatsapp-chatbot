@@ -3,7 +3,7 @@ const fs = require("fs");
 const appJs = fs.readFileSync("web/src/App.vue", "utf8");
 
 // Extract returned properties from web/src/App.vue
-const returnMatch = appJs.match(/return\s*\{([\s\S]*?)\};\s*\}\s*\};\s*<\/script>/);
+const returnMatch = appJs.match(/const featureContext = \{([\s\S]*?)\};\s*return/);
 if (!returnMatch) {
   console.error("Could not find setup return block in App.vue");
   process.exit(1);

@@ -6,10 +6,9 @@ import { requirePermission } from "../middleware.js";
 import { exportMembersToCSV } from "../../services/exportService.js";
 import { checkDuplicates, archiveMember, restoreMember, validateStatusTransition, mergeMembers } from "../../services/memberService.js";
 import { createRouter } from "../router.js";
-import { adminApiLimiter } from "../limiters.js";
 
 const router = createRouter();
-router.use(adminApiLimiter);
+
 
 const escapeHtml = (str = "") =>
   String(str)
@@ -161,11 +160,20 @@ router.post("/members/check-duplicate", requirePermission("canManageMembers"), a
 });
 
 const sanitizeMemberPayload = (body = {}) => {
-  const data = { ...body };
+  const writable = new Set(["name","displayName","gender","phone","address","role","ministry","status","membershipDate","adminNotes","isChild","isPastor","familyName","dob","birthYear","birthday","isMarried","spouseName","spouseGender","spouseId","parentId","weddingDate","wedding","photo","customData"]);
+  const data = Object.fromEntries(Object.entries(body || {}).filter(([key]) => writable.has(key)));
+  if (data.status !== undefined && !["active","inactive","transferred","deceased","archived"].includes(data.status)) throw Object.assign(new Error("Invalid member status"), { status:400 });
+  for (const field of ["dob","weddingDate","membershipDate"]) {
+    const value = data[field];
+    if (value === undefined || value === "") continue;
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value)) || new Date(value).toISOString().slice(0,10) !== value) throw Object.assign(new Error("Invalid date: " + field), { status:400 });
+  }
   delete data._id;
   delete data.__v;
   delete data.createdAt;
   delete data.updatedAt;
+  delete data.isDeleted;
+  delete data.isActive; // status is canonical
 
   if (typeof data.name !== "string" || !data.name.trim()) {
     data.name = "";
@@ -220,6 +228,7 @@ router.post("/members", requirePermission("canManageMembers"), async (req, res) 
       return res.status(400).json({ error: "Full Name is required." });
     }
 
+    if (cleanData.status === "archived") return res.status(400).json({ error: "Create the member before archiving" });
     const cleanMemberName = cleanData.name.trim();
     const existing = await Member.findOne({ name: cleanMemberName }).lean();
     if (existing) {
@@ -251,6 +260,9 @@ router.put("/members/:id", requirePermission("canManageMembers"), async (req, re
     const cleanData = sanitizeMemberPayload(req.body);
 
     if (cleanData.status && cleanData.status !== m.status) {
+      if ([m.status, cleanData.status].includes("archived") && !(req.user.role === "superadmin" || req.user.permissions?.canDeleteMembers === true)) {
+        return res.status(403).json({ error: "Forbidden: member archive/restore permission required" });
+      }
       if (!validateStatusTransition(m.status, cleanData.status)) {
         return res.status(400).json({
           error: `Invalid status transition from '${m.status}' to '${cleanData.status}'`
@@ -288,12 +300,12 @@ router.put("/members/:id", requirePermission("canManageMembers"), async (req, re
 });
 
 router.post("/members/:id/archive", requirePermission("canDeleteMembers"), async (req, res) => {
-  const m = await archiveMember(req.params.id);
+  const m = await archiveMember(req.params.id, String(req.user.id));
   res.json({ success: true, member: m });
 });
 
 router.post("/members/:id/restore", requirePermission("canDeleteMembers"), async (req, res) => {
-  const m = await restoreMember(req.params.id);
+  const m = await restoreMember(req.params.id, String(req.user.id));
   res.json({ success: true, member: m });
 });
 
@@ -385,7 +397,7 @@ router.get("/directory", requirePermission("canExportData"), async (req, res) =>
 /* Bulk Member Import with validation */
 router.post("/members/import", requirePermission("canManageMembers"), async (req, res) => {
   const { members } = req.body;
-  if (!Array.isArray(members) || !members.length) {
+  if (!Array.isArray(members) || !members.length || members.length > 1000) {
     return res.status(400).json({ error: "Please provide an array of members to import." });
   }
 
@@ -393,13 +405,13 @@ router.post("/members/import", requirePermission("canManageMembers"), async (req
   let skipped = 0;
 
   for (const item of members) {
-    if (!item.name || !item.gender) {
+    if (!item || typeof item.name !== "string" || typeof item.gender !== "string") {
       skipped++;
       continue;
     }
 
-    const dob = item.dob || "";
-    const weddingDate = item.weddingDate || "";
+    const dob = typeof item.dob === "string" ? item.dob : "";
+    const weddingDate = typeof item.weddingDate === "string" ? item.weddingDate : "";
 
     const payload = {
       name: item.name.trim(),
@@ -415,8 +427,8 @@ router.post("/members/import", requirePermission("canManageMembers"), async (req
       familyName: item.familyName || "",
       isChild: Boolean(item.isChild),
       isPastor: Boolean(item.isPastor),
-      status: item.status || "active",
-      isActive: item.status ? item.status === "active" : item.isActive !== false,
+      status: "active",
+      isActive: true,
       customData: item.customData || {}
     };
 
@@ -427,12 +439,11 @@ router.post("/members/import", requirePermission("canManageMembers"), async (req
     const cleanName = item.name.trim();
     payload.name = cleanName;
 
-    await Member.findOneAndUpdate(
-      { name: cleanName },
-      { $set: payload },
-      { upsert: true, new: true, runValidators: true }
-    );
-    created++;
+    try {
+      if (await Member.exists({ name: cleanName })) { skipped++; continue; }
+      await Member.create(sanitizeMemberPayload(payload));
+      created++;
+    } catch (_) { skipped++; }
   }
 
   res.json({ success: true, count: created, skipped });
@@ -440,23 +451,36 @@ router.post("/members/import", requirePermission("canManageMembers"), async (req
 
 /* Bulk Member Actions */
 router.post("/members/bulk", requirePermission("canManageMembers"), async (req, res) => {
-  const { ids, action, payload } = req.body;
-  if (!Array.isArray(ids) || !ids.length) {
+  const { ids, action, payload } = req.body || {};
+  if (["delete", "archive", "restore"].includes(action) || (action === "update" && payload?.status === "archived")) {
+    if (!(req.user.role === "superadmin" || req.user.permissions?.canDeleteMembers === true)) {
+      return res.status(403).json({ error: "Forbidden: member archive/restore permission required" });
+    }
+  }
+  if (!Array.isArray(ids) || !ids.length || ids.length > 250) {
     return res.status(400).json({ error: "No ids provided" });
   }
   if (!ids.every((id) => mongoose.isValidObjectId(id))) {
     return res.status(400).json({ error: "Invalid id in list" });
   }
 
-  if (action === "delete" || action === "archive") {
-    await Member.updateMany({ _id: { $in: ids } }, { status: "archived", isDeleted: true, isActive: false });
-  } else if (action === "restore") {
-    await Member.updateMany({ _id: { $in: ids } }, { status: "active", isDeleted: false, isActive: true });
+  if (action === "delete" || action === "archive" || action === "restore") {
+    const operation = action === "restore" ? restoreMember : archiveMember;
+    const results = [];
+    for (const id of [...new Set(ids)]) {
+      try {
+        await operation(id, String(req.user.id));
+        results.push({ id, success: true });
+      } catch (_) {
+        results.push({ id, success: false, error: "Member operation failed" });
+      }
+    }
+    return res.json({ success: results.every(result => result.success), results });
   } else if (action === "update") {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       return res.status(400).json({ error: "Invalid payload" });
     }
-    const allowedFields = ["status", "role", "ministry", "address", "familyName", "isMarried", "isChild", "isPastor", "customData"];
+    const allowedFields = ["status", "role", "ministry", "address", "familyName", "isChild", "customData"];
     const sanitizedSet = {};
     for (const key of allowedFields) {
       if (payload[key] !== undefined) {
@@ -466,11 +490,20 @@ router.post("/members/bulk", requirePermission("canManageMembers"), async (req, 
     if (Object.keys(sanitizedSet).length === 0) {
       return res.status(400).json({ error: "No valid fields to update" });
     }
-    await Member.updateMany({ _id: { $in: ids } }, { $set: sanitizedSet }, { runValidators: true });
+    if (sanitizedSet.status !== undefined && !["active","inactive","transferred","deceased","archived"].includes(sanitizedSet.status)) return res.status(400).json({error:"Invalid member status"});
+    if (sanitizedSet.status === "archived") return res.status(400).json({ error: "Use archive action" });
+    const targets = await Member.find({ _id: { $in: ids }, isDeleted: { $ne: true }, status: { $ne: "archived" } });
+    if (sanitizedSet.status && targets.some(member => !validateStatusTransition(member.status, sanitizedSet.status))) {
+      return res.status(409).json({ error: "Invalid status transition in selection" });
+    }
+    for (const member of targets) {
+      Object.assign(member, sanitizedSet);
+      await member.save();
+    }
+    return res.json({ success: true, count: targets.length });
   } else {
     return res.status(400).json({ error: "Unknown action" });
   }
-  res.json({ success: true });
 });
 
 

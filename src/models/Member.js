@@ -95,6 +95,8 @@ const memberSchema = new mongoose.Schema(
       type: String // YYYY-MM-DD
     },
 
+    birthYear: { type: Number, min: 1900, max: 2100, default: null },
+
     birthday: {
       type: String, // MM-DD
       index: true
