@@ -137,7 +137,7 @@ export default {
           </div>
 
           <!-- Sort and Priority Selects -->
-          <div class="flex items-center gap-1.5 text-xs">
+          <div class="task-selects flex items-center gap-1.5 text-xs">
             <select v-model="taskPriorityFilter" aria-label="Filter task priority" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold focus:outline-none">
               <option value="all">All Priorities</option>
               <option value="urgent"> Urgent</option>

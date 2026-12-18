@@ -364,6 +364,15 @@ input[type=date],input[type=time] { min-width:0; }
 }
 .quick-add,.task-toolbar,.report-section,.form-sheet { grid-template-columns:minmax(0,1fr); }
 .quick-add > div,.task-toolbar > div { min-width:0; }
+.task-selects { max-width:100%; min-width:0; }
+.task-selects select { min-width:0; max-width:100%; }
+@media(max-width:600px) {
+  .task-selects { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
+  .task-selects select { width:100%; }
+}
+@media(max-width:370px) {
+  .task-selects { grid-template-columns:minmax(0,1fr); }
+}
 .quick-add input { min-width:0; width:0; flex:1; }
 .quick-add .flex.items-center.gap-1\.5 { flex-wrap:wrap; }
 .calendar-day-button { width:100%; min-height:100%; text-align:left; display:block; min-width:0; }
