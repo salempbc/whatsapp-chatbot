@@ -2,7 +2,7 @@ import { requirePermission } from "../middleware.js";
 import { getSetting, setSetting } from "../../models/Settings.js";
 import { restartScheduler, getSchedulerStatus } from "../../scheduler/dailyJob.js";
 import { verifyBackupIntegrity } from "../../services/backupService.js";
-import { sendAdminMessage } from "../../bot/index.js";
+import { getBotInstance } from "../../bot/index.js";
 import { createRouter } from "../router.js";
 
 const router = createRouter();
@@ -40,8 +40,11 @@ router.post("/settings", requirePermission("canEditSettings"), async (req, res) 
   if (reminderTime !== undefined && !isHHMM(reminderTime)) {
     return res.status(400).json({ error: "reminderTime must be HH:MM (24-hour)" });
   }
-  if (customFields !== undefined && !Array.isArray(customFields)) {
-    return res.status(400).json({ error: "customFields must be an array" });
+  if (customFields !== undefined && (!Array.isArray(customFields) || customFields.length > 30 || customFields.some(f => !f || typeof f.id !== "string" || !/^[a-zA-Z0-9_]{1,64}$/.test(f.id) || ["__proto__","constructor","prototype"].includes(f.id) || typeof f.label !== "string" || !f.label.trim() || f.label.length > 80 || !["text","date","number"].includes(f.type)) || new Set(customFields.map(f => f.id)).size !== customFields.length)) {
+    return res.status(400).json({ error: "Custom attributes need unique IDs, names and supported data types (maximum 30)." });
+  }
+  if ([enableBirthdays, enableWeddings].some(v => v !== undefined && typeof v !== "boolean")) {
+    return res.status(400).json({ error: "Greeting switches must be boolean." });
   }
 
   if (sendTime) await setSetting("sendTime", sendTime);
@@ -165,7 +168,9 @@ router.post("/actions/test-gemini", requirePermission("canEditSettings"), async 
 /* Actions */
 router.post("/actions/ping", requirePermission("canEditSettings"), async (req, res) => {
   try {
-    await sendAdminMessage("🔔 <b>CMS Ping Test</b>\n<i>If you see this, the Web App is successfully connected to the Admin Telegram channel.</i>");
+    const bot = getBotInstance();
+    if (!bot || !process.env.ADMIN_ID) return res.status(503).json({ error: "Telegram is not connected." });
+    await bot.sendMessage(process.env.ADMIN_ID, "CMS connection test: the administration workspace can reach Telegram.");
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

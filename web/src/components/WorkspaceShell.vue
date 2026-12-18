@@ -17,7 +17,7 @@ const go = id => { moreOpen.value = false; emit('navigate', id); };
   <div :class="['workspace', {'sidebar-collapsed':collapsed}]">
     <a href="#workspace-content" class="skip-link">Skip to content</a>
     <aside class="workspace-sidebar" aria-label="Workspace navigation">
-      <a class="workspace-brand" href="/today" aria-label="Salem PBC home" @click.prevent="go('today')">
+      <a class="workspace-brand" href="/today" :aria-label="collapsed ? 'Salem PBC home' : undefined" @click.prevent="go('today')">
         <span class="church-mark" aria-hidden="true"></span><span><strong>Salem PBC</strong><small>Church administration</small></span>
       </a>
       <nav class="workspace-nav" aria-label="Main navigation">
@@ -36,7 +36,7 @@ const go = id => { moreOpen.value = false; emit('navigate', id); };
         <div class="workspace-location"><button class="workspace-icon-button desktop-sidebar-toggle" :aria-label="collapsed?'Expand navigation':'Collapse navigation'" :aria-expanded="!collapsed" @click="toggleSidebar"><WorkspaceIcon name="sidebar"/></button><span class="church-mark mobile-brand" aria-hidden="true"></span><div><span class="workspace-church-name">Salem PBC</span><span class="workspace-breadcrumb"> / </span><strong>{{ current?.label || 'Workspace' }}</strong></div></div>
         <div class="workspace-actions">
           <span v-if="offline" class="offline-chip">Offline</span>
-          <button @click="emit('search')" class="workspace-search" aria-label="Search workspace"><WorkspaceIcon name="search"/><span>Search</span><kbd>Ctrl K</kbd></button>
+          <button @click="emit('search')" class="workspace-search"><WorkspaceIcon name="search"/><span>Search</span><kbd aria-hidden="true">Ctrl K</kbd></button>
           <button @click="emit('theme')" class="workspace-icon-button" :aria-label="dark ? 'Switch to light theme' : 'Switch to dark theme'"><WorkspaceIcon :name="dark ? 'sun' : 'moon'"/></button>
           <button @click="emit('logout')" class="workspace-icon-button mobile-lock" aria-label="Lock session"><WorkspaceIcon name="logout"/></button>
         </div>

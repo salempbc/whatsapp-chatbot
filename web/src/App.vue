@@ -539,6 +539,8 @@
                     <div class="text-[10px] text-slate-400">Add/edit other leaders</div>
                   </div>
                 </label>
+                <label class="flex items-center justify-between gap-2"><span>View reports</span><input type="checkbox" v-model="userForm.permissions.canViewAnalytics" :disabled="!can('canViewAnalytics')" /></label>
+                <label class="flex items-center justify-between gap-2"><span>Edit settings</span><input type="checkbox" v-model="userForm.permissions.canEditSettings" :disabled="!can('canEditSettings')" /></label>
               </div>
             </div>
 
@@ -1364,7 +1366,7 @@ export default {
           canManageEvents: true,
           canManageTasks: true,
           canExportData: true,
-          canManageUsers: true
+          canManageUsers: true, canViewAnalytics:true, canEditSettings:true
         };
       }
       if (role === 'pastor') {
@@ -1375,8 +1377,8 @@ export default {
           canManageTemplates: true,
           canManageEvents: true,
           canManageTasks: true,
-          canExportData: true,
-          canManageUsers: false
+          canExportData: false,
+          canManageUsers: false, canViewAnalytics:true, canEditSettings:false
         };
       }
       if (role === 'staff') {
@@ -1388,7 +1390,7 @@ export default {
           canManageEvents: true,
           canManageTasks: true,
           canExportData: false,
-          canManageUsers: false
+          canManageUsers: false, canViewAnalytics:true, canEditSettings:false
         };
       }
       if (role === 'volunteer') {
@@ -1400,7 +1402,7 @@ export default {
           canManageEvents: false,
           canManageTasks: false,
           canExportData: false,
-          canManageUsers: false
+          canManageUsers: false, canViewAnalytics:false, canEditSettings:false
         };
       }
       return {
@@ -1411,7 +1413,7 @@ export default {
         canManageEvents: true,
         canManageTasks: true,
         canExportData: false,
-        canManageUsers: false
+        canManageUsers: false, canViewAnalytics:false, canEditSettings:false
       };
     };
 
@@ -1440,6 +1442,7 @@ export default {
       } catch (_) {}
     };
 
+    const canManageAccount = u => Boolean(u && u.role!=='superadmin' && String(u.telegramId)!==String(superAdminId.value) && String(u.telegramId)!==String(currentUser.value?.id) && (currentUser.value?.role==='superadmin' || u.status==='pending' || Object.entries(u.permissions||{}).every(([key,val])=>!val||can(key))));
     const filteredAuthorizedUsers = computed(() => {
       if (!Array.isArray(authorizedUsers.value)) return [];
       let list = [...authorizedUsers.value];
@@ -1651,13 +1654,14 @@ export default {
           try { const value=await apiCall('/workspace/overview'); if(epoch===loadEpoch&&authenticated.value)workspaceOverview.value=value; }
           catch{if(epoch===loadEpoch&&authenticated.value){workspaceOverview.value=null;dataLoadError.value='Dashboard could not be loaded. Please retry.';}}
         });
-        if (page === 'members') add('canManageMembers', '/members', r=>members.value=list(r,'members'), ()=>members.value=[]);
+        if (page === 'members') add('canManageMembers', can('canDeleteMembers')?'/members?includeArchived=true':'/members', r=>members.value=list(r,'members'), ()=>members.value=[]);
         if (['members','upcoming'].includes(page)) add('canSendGreetings','/upcoming?days=30', r=>upcomingEvents.value=r || {birthdays:[],weddings:[]}, ()=>upcomingEvents.value={birthdays:[],weddings:[]});
         if (page === 'events') add('canManageEvents','/events', r=>churchEvents.value=list(r,'events'), ()=>churchEvents.value=[]);
         if (page === 'tasks') add('canManageTasks','/tasks', r=>tasks.value=list(r,'tasks'), ()=>tasks.value=[]);
         if (page === 'tasks') add('canManageTasks','/tasks/stats',r=>taskStats.value=r || defaultTaskStats(),()=>taskStats.value=defaultTaskStats());
         if (page === 'templates') add('canManageTemplates','/templates',r=>templates.value=list(r,'templates'),()=>templates.value=[]);
-        if (['members','settings'].includes(page)) add('canEditSettings','/settings',r=>settings.value={...settings.value,...r},()=>settings.value={sendTime:'06:00',reminderTime:'20:00',customFields:[]});
+        if (page === 'members') add('canManageMembers','/members/form-schema',r=>settings.value={...settings.value,customFields:r.customFields||[]},()=>settings.value.customFields=[]);
+        if (page === 'settings') add('canEditSettings','/settings',r=>settings.value={...settings.value,...r},()=>settings.value={sendTime:'06:00',reminderTime:'20:00',customFields:[]});
         if (page === 'analytics') {
           add('canViewAnalytics','/reports/stats',r=>churchStats.value=r,()=>churchStats.value=null);
           add('canViewAnalytics','/reports/data-quality',r=>dataQuality.value=r,()=>dataQuality.value=null);
@@ -1745,6 +1749,7 @@ export default {
 
     // Contacts-style grouping: A-Z sections when sorting by name, one flat group otherwise
     const selectMode = ref(false);
+    watch([memberFilter,search],()=>{selectedIds.value=[];selectMode.value=false;});
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const monthDay = (v) => {
       const mmdd = String(v || '').slice(-5);
@@ -1765,14 +1770,15 @@ export default {
     });
 
     // Metrics Overview
-    const totalCount = computed(() => members.value.length);
-    const activeCount = computed(() => members.value.filter(m => m.isActive !== false).length);
-    const marriedCount = computed(() => members.value.filter(m => m.isMarried).length);
+    const archivedMember = m => m.isDeleted || m.status==='archived';
+    const totalCount = computed(() => members.value.filter(m=>!archivedMember(m)).length);
+    const activeCount = computed(() => members.value.filter(m => !archivedMember(m) && m.isActive !== false).length);
+    const marriedCount = computed(() => members.value.filter(m => !archivedMember(m) && m.isMarried).length);
     const celebrationsCount = computed(() => (upcomingEvents.value.birthdays?.length || 0) + (upcomingEvents.value.weddings?.length || 0));
 
     // Filtered & Sorted Members
     const filteredMembers = computed(() => {
-      let list = [...members.value];
+      let list = members.value.filter(m=>memberFilter.value==='archived'?archivedMember(m):!archivedMember(m));
 
       // Filter by Status / Demographics
       if (memberFilter.value === 'active') list = list.filter(m => m.isActive !== false);
@@ -1829,7 +1835,7 @@ export default {
 
     // Grouped Family Units (Legacy map for backward compatibility)
     const groupedFamilies = computed(() => {
-      const groups = {};
+      const groups = Object.create(null);
       for (const m of filteredMembers.value) {
         const famName = m.familyName?.trim() || 'General Roster';
         if (!groups[famName]) groups[famName] = [];
@@ -1993,7 +1999,7 @@ export default {
     const bulkAction = async (action, value) => {
       if (!selectedIds.value.length) return;
       const count = selectedIds.value.length;
-      tg.showConfirm(`Apply to ${count} members?`, async (ok) => {
+      tg.showConfirm(`${action==='delete'?'Archive':action==='restore'?'Restore':'Update'} ${count} members?`, async (ok) => {
         if (!ok) return;
         let payload = null;
         let endpointAction = action;
@@ -2006,7 +2012,7 @@ export default {
           if (!result.success) { await loadData(); throw new Error('Some members could not be updated. Review the selection and retry.'); }
           selectedIds.value = [];
           await loadData();
-          showToast(`✅ Updated ${count} members`);
+          showToast(`${count} members ${action==='delete'?'archived':action==='restore'?'restored':'updated'}`);
         } catch (e) {
           tg.showAlert(e.message);
         }
@@ -2045,21 +2051,37 @@ export default {
       }
     });
 
-    const handlePhotoFileInput = (e) => {
+    const handlePhotoFileInput = async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-
-      if (file.size > 8 * 1024 * 1024) {
-        return tg.showAlert("File is too large! Please choose an image or document under 8MB.");
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+        e.target.value = '';
+        return tg.showAlert('Choose a JPEG, PNG or WebP photo under 8 MB.');
       }
-
-      const reader = new FileReader();
-      reader.onload = () => {
-        form.value.photo = reader.result;
-        if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-        showToast("📸 Photo attached to profile");
-      };
-      reader.readAsDataURL(file);
+      const target = form.value;
+      try {
+        const bitmap = await createImageBitmap(file);
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close();
+        let photo = canvas.toDataURL('image/jpeg', .82);
+        for (let quality = .7; photo.length > 140000 && quality >= .3; quality -= .1) {
+          photo = canvas.toDataURL('image/jpeg', quality);
+        }
+        if (photo.length > 140000) throw new Error('Photo could not be compressed.');
+        if (form.value !== target) return;
+        form.value.photo = photo;
+        showToast('Photo attached');
+      } catch {
+        e.target.value = '';
+        tg.showAlert('Could not open this photo. Try a different image.');
+      }
     };
 
     const saveMember = async () => {
@@ -2091,9 +2113,10 @@ export default {
           weddingDate: form.value.isMarried ? form.value.weddingDate : ''
         };
 
+        if (form.value._id && members.value.find(m => m._id === form.value._id)?.photo === payload.photo) delete payload.photo;
         if (!form.value._id) {
           // Pre-save duplicate collision inspection
-          const dupRes = await apiCall('/members/check-duplicate', 'POST', payload).catch(() => ({ duplicates: [] }));
+          const dupRes = await apiCall('/members/check-duplicate', 'POST', {name: payload.name, phone: payload.phone, dob: payload.dob, familyName: payload.familyName}).catch(() => ({ duplicates: [] }));
           if (dupRes.duplicates && dupRes.duplicates.length > 0) {
             const firstDup = dupRes.duplicates[0];
             const proceed = confirm(`⚠️ Warning: Potential duplicate detected with "${firstDup.name}" (${firstDup.reason}).\n\nDo you want to proceed and save this new member profile?`);
@@ -2320,6 +2343,7 @@ export default {
         await apiCall(`/members/${id}/restore`, 'POST');
         await loadData();
         showToast("Member restored to active roster");
+        currentTab.value='members';
       } catch (e) {
         tg.showAlert(e.message);
       }
@@ -3642,7 +3666,7 @@ export default {
       loadErrorLogs, resolveErrorLogAction, deleteErrorLogAction, clearResolvedErrorsAction, toggleErrorExpanded, copyErrorDetails,
       authorizedUsers, superAdminId, currentUser, activeInviteUrl, generatingInvite,
       userModalOpen, isEditingUser, userSaving, inviteModalOpen, inviteRole, inviteHours,
-      userFilter, userSearch, userForm, filteredAuthorizedUsers,
+      userFilter, userSearch, userForm, filteredAuthorizedUsers,canManageAccount,
       activeUsersCount, pendingUsersCount, suspendedUsersCount,
       openAddUserModal, openEditUserModal, onUserRoleChange, saveUserAction, deleteUserAction, toggleUserStatusAction, openInviteModal,
       loadUsers, generateInviteLink, copyInviteLink, shareInviteWhatsApp, approveUserAction, revokeUserAction,

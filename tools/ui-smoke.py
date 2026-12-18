@@ -77,7 +77,7 @@ def run():
     page.get_by_text('No tasks in this view.',exact=True).wait_for()
     assert page.get_by_role('button',name='Complete Prepare Sunday service').count()==0
     assert '/api/tasks/task1' in paths
-    page.get_by_role('button',name='Search workspace').click()
+    page.get_by_role('button',name='Search',exact=True).click()
     page.get_by_role('combobox',name='Search workspace').fill('Aaron')
     page.get_by_role('option',name='Aaron Example',exact=False).wait_for()
     page.get_by_role('combobox',name='Search workspace').press('Enter')
@@ -168,7 +168,7 @@ def run():
    assert page.locator('html').evaluate('(e)=>e.classList.contains("dark")')
    if os.environ.get('SPBC_CAPTURE_DIR'): page.screenshot(path=f'{os.environ["SPBC_CAPTURE_DIR"]}/settings-dark-{width}.png')
    page.get_by_role('button',name='Switch to light theme').click()
-   page.get_by_role('button', name='Search workspace').click()
+   page.get_by_role('button', name='Search',exact=True).click()
    page.get_by_role('dialog',name='Search workspace').wait_for()
    page.keyboard.press('Escape')
    page.get_by_role('dialog').wait_for(state='hidden')

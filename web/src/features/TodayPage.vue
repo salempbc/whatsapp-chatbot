@@ -80,7 +80,7 @@ const completion=computed(()=>totalTasks.value?Math.round(stats.value.completed/
               <button class="dashboard-record" @click="c.openWorkspaceRecord('tasks',task._id)"><strong>{{ task.title }}</strong><small>{{ task.assignee || 'Unassigned' }} · {{ (task.status||'todo').replace(/_/g,' ') }}</small></button>
               <span :class="['due-label',task.dueDate && task.dueDate<data.date?'late':'']">{{ dateLabel(task.dueDate) }}<small v-if="task.dueTime">{{ task.dueTime }}</small></span>
               <span :class="['priority-tag','priority-'+task.priority]">{{ task.priority || 'Normal' }}</span>
-              <button class="action-secondary complete-task" :disabled="busy!==null" :aria-label="'Complete '+task.title" @click="complete(task)"><WorkspaceIcon name="check"/><span>{{ busy===task._id?'Saving…':'Done' }}</span></button>
+              <button class="action-secondary complete-task" :disabled="busy!==null" :aria-label="(busy===task._id?'Saving…':'Done: Complete ')+task.title" @click="complete(task)"><WorkspaceIcon name="check"/><span>{{ busy===task._id?'Saving…':'Done' }}</span></button>
             </div>
           </div>
           <div class="dashboard-footer" v-if="stats"><span>{{ stats.active }} open · {{ stats.overdue }} overdue</span><button class="overview-link" @click="openTasks('overdue')">View overdue</button></div>

@@ -271,7 +271,7 @@ router.use((err, req, res, next) => {
 
   if (err?.type === "entity.too.large") return res.status(413).json({ error: "Payload too large", code: "PAYLOAD_TOO_LARGE" });
   if (err?.type === "entity.parse.failed") return res.status(400).json({ error: "Malformed JSON", code: "INVALID_JSON" });
-  if (err?.status === 400 || err?.status === 503) return res.status(err.status).json({ error: err.status === 503 ? "Service unavailable" : err.message });
+  if ([400,403,404,409,503].includes(err?.status)) return res.status(err.status).json({ error: err.status === 503 ? "Service unavailable" : err.message });
   if (err?.name === "ValidationError") {
     return res.status(400).json({ error: err.message });
   }

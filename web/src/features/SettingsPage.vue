@@ -38,7 +38,7 @@ export default {
 
             <div>
               <div class="font-bold text-slate-900 dark:text-white text-sm">Message templates</div>
-              <div class="text-xs text-slate-500 dark:text-slate-400">{{ templates.length }} active templates for birthdays & weddings</div>
+              <div class="text-xs text-slate-500 dark:text-slate-400">Manage reusable messages for birthdays and weddings</div>
             </div>
           </div>
           <button class="action-secondary" @click="currentTab='templates'">Manage templates</button>
@@ -66,8 +66,8 @@ export default {
           <button @click="settings.customFields.push({ id: 'custom_' + Date.now(), label: '', type: 'text' })" class="text-indigo-600 dark:text-indigo-400 font-bold text-xs">+ Add Attribute</button>
         </div>
         <div v-for="(field, idx) in settings.customFields" :key="idx" class="flex items-center gap-2">
-          <input type="text" v-model="field.label" placeholder="e.g. Blood Group, Area..." class="flex-1 py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          <select v-model="field.type" class="w-24 py-1.5 px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs focus:outline-none">
+          <input type="text" v-model="field.label" :aria-label="'Attribute name ' + (idx+1)" placeholder="e.g. Blood Group, Area..." class="flex-1 py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <select :aria-label="'Attribute type ' + (idx+1)" v-model="field.type" class="w-24 py-1.5 px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs focus:outline-none">
             <option value="text">Text</option>
             <option value="date">Date</option>
             <option value="number">Number</option>
@@ -100,7 +100,7 @@ export default {
         <div>
           <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1.5">Google Gemini API key</label>
           <div class="flex gap-2">
-            <input type="password" v-model="settings.geminiApiKey" placeholder="Paste your Gemini AI Studio API key here (AIzaSy...)" class="flex-1 min-w-0 py-2 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-inner" />
+            <input aria-label="Google Gemini API key" type="password" v-model="settings.geminiApiKey" placeholder="Paste your Gemini AI Studio API key here (AIzaSy...)" class="flex-1 min-w-0 py-2 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-inner" />
             <button type="button" @click="testGeminiKey" :disabled="testingGemini" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all flex-shrink-0 disabled:opacity-50">
               <span v-if="testingGemini">⏳ Testing...</span>
               <span v-else> Test Key</span>
@@ -217,21 +217,21 @@ export default {
         <!-- Filter Tabs & Quick Search -->
         <div class="flex flex-col sm:flex-row gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/60">
           <div class="flex items-center gap-1 text-[11px] font-bold overflow-x-auto pb-1 sm:pb-0">
-            <button @click="userFilter = 'all'" :class="['px-2.5 py-1 rounded-lg transition-all', userFilter === 'all' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
+            <button @click="userFilter = 'all'" :class="['px-2.5 py-1 rounded-lg transition-shadow', userFilter === 'all' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
               All ({{ authorizedUsers.length }})
             </button>
-            <button @click="userFilter = 'active'" :class="['px-2.5 py-1 rounded-lg transition-all', userFilter === 'active' ? 'bg-emerald-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
+            <button @click="userFilter = 'active'" :class="['px-2.5 py-1 rounded-lg transition-shadow', userFilter === 'active' ? 'bg-emerald-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
               Active ({{ activeUsersCount }})
             </button>
-            <button @click="userFilter = 'pending'" :class="['px-2.5 py-1 rounded-lg transition-all', userFilter === 'pending' ? 'bg-sky-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
+            <button @click="userFilter = 'pending'" :class="['px-2.5 py-1 rounded-lg transition-shadow', userFilter === 'pending' ? 'bg-sky-700 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
               Pending ({{ pendingUsersCount }})
             </button>
-            <button @click="userFilter = 'suspended'" :class="['px-2.5 py-1 rounded-lg transition-all', userFilter === 'suspended' ? 'bg-amber-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
+            <button @click="userFilter = 'suspended'" :class="['px-2.5 py-1 rounded-lg transition-shadow', userFilter === 'suspended' ? 'bg-amber-800 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
               Suspended ({{ suspendedUsersCount }})
             </button>
           </div>
           <div class="flex-1">
-            <input v-model="userSearch" type="text" placeholder="Search by name, @username, or ID..." class="w-full text-xs px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500" />
+            <input v-model="userSearch" aria-label="Search authorized users" type="text" placeholder="Search by name, @username, or ID..." class="w-full text-xs px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500" />
           </div>
         </div>
 
@@ -297,7 +297,7 @@ export default {
                       u.role === 'pastor' ? 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300' :
                       u.role === 'staff' ? 'bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300' :
                       'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300']">
-                      {{ u.role === 'admin' ? ' Admin' : u.role === 'pastor' ? ' Pastor' : u.role === 'staff' ? ' Staff' : ' Volunteer' }}
+                      {{ u.role === 'superadmin' ? 'Super administrator' : u.role === 'admin' ? ' Admin' : u.role === 'pastor' ? ' Pastor' : u.role === 'staff' ? ' Staff' : ' Volunteer' }}
                     </span>
 
                     <!-- Status Pill -->
@@ -317,7 +317,7 @@ export default {
               </div>
 
               <!-- Quick CRUD Actions for User -->
-              <div class="flex items-center gap-1">
+              <div v-if="canManageAccount(u)" class="flex items-center gap-1">
                 <!-- Pending Approval Buttons -->
                 <button v-if="u.status === 'pending' && !u.telegramId.startsWith('pending_invite_')" @click="approveUserAction(u.telegramId, 'admin', u.name)" class="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px] hover:bg-emerald-700 shadow-sm" title="Approve as Co-Admin">
                    Approve
@@ -327,7 +327,7 @@ export default {
                 </button>
 
                 <!-- Edit Button -->
-                <button @click="openEditUserModal(u)" class="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-indigo-600 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs" title="Edit permissions & role">Edit</button>
+                <button v-if="!u.telegramId.startsWith('pending_invite_')" @click="openEditUserModal(u)" class="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-indigo-600 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs" title="Edit permissions & role">Edit</button>
 
                 <!-- Toggle Active / Suspended Button -->
                 <button v-if="u.status === 'active' || u.status === 'suspended'" @click="toggleUserStatusAction(u)" :class="['px-2 py-1 rounded-lg font-bold text-[10px] transition-colors', u.status === 'active' ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800' : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800']" :title="u.status === 'active' ? 'Suspend User Access' : 'Reactivate User'">

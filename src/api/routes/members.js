@@ -2,6 +2,7 @@ import express from "express";
 import mongoose from "mongoose";
 import fs from "fs";
 import Member from "../../models/Member.js";
+import { getSetting } from "../../models/Settings.js";
 import { requirePermission } from "../middleware.js";
 import { exportMembersToCSV } from "../../services/exportService.js";
 import { checkDuplicates, archiveMember, restoreMember, validateStatusTransition, mergeMembers } from "../../services/memberService.js";
@@ -38,7 +39,7 @@ const prunePhotoCache = () => {
 
 /* Member Photo Proxy (Authenticated avatar serving with strict timeout & size checks) */
 router.get("/members/:id/photo", requirePermission(["canManageMembers", "canSendGreetings"]), async (req, res) => {
-  const m = await Member.findById(req.params.id).catch(() => null);
+  const m = await Member.findOne({ _id:req.params.id, isDeleted:{$ne:true}, ...(req.user.role==="superadmin" || req.user.permissions?.canManageMembers ? {} : {isActive:{$ne:false}}) }).catch(() => null);
   if (!m || !m.photo) return res.status(404).send("No photo");
 
   // If photo is stored directly as a base64 data URL
@@ -105,15 +106,18 @@ router.get("/members/:id/photo", requirePermission(["canManageMembers", "canSend
   }
 });
 
+const validPhoto = value => typeof value === "string" && value.length <= 200000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+
 /* Member Photo Upload */
-router.post("/members/:id/photo", requirePermission("canManageMembers"), express.json({ limit: "10mb" }), async (req, res) => {
+router.post("/members/:id/photo", requirePermission("canManageMembers"), express.json({ limit: "256kb" }), async (req, res) => {
   const { photo } = req.body;
-  if (!photo || typeof photo !== "string") {
+  if (!validPhoto(photo)) {
     return res.status(400).json({ error: "Invalid photo payload" });
   }
   const m = await Member.findById(req.params.id);
   if (!m) return res.status(404).json({ error: "Member not found" });
 
+  if ((m.isDeleted || m.status === "archived") && !(req.user.role === "superadmin" || req.user.permissions?.canDeleteMembers)) return res.status(403).json({error:"Archive access requires member archive permission"});
   m.photo = photo;
   await m.save();
   res.json({ success: true, member: m });
@@ -126,6 +130,7 @@ router.get("/members", requirePermission("canManageMembers"), async (req, res) =
   const { status, includeArchived, search } = req.query;
   const filter = {};
 
+  if (includeArchived === "true" && !(req.user.role==="superadmin" || req.user.permissions?.canDeleteMembers===true)) return res.status(403).json({error:"Archive access requires member archive permission"});
   if (includeArchived !== "true") {
     filter.isDeleted = { $ne: true };
   }
@@ -152,6 +157,11 @@ router.get("/members", requirePermission("canManageMembers"), async (req, res) =
     };
   });
   res.json(normalized);
+});
+
+router.get("/members/form-schema", requirePermission("canManageMembers"), async (_req, res) => {
+  const fields = await getSetting("customFields", []);
+  res.json({ customFields: Array.isArray(fields) ? fields : [] });
 });
 
 router.post("/members/check-duplicate", requirePermission("canManageMembers"), async (req, res) => {
@@ -223,6 +233,7 @@ const sanitizeMemberPayload = (body = {}) => {
 
 router.post("/members", requirePermission("canManageMembers"), async (req, res) => {
   try {
+    if (req.body.photo && !validPhoto(req.body.photo)) return res.status(400).json({error:"Upload a JPEG, PNG or WebP image."});
     const cleanData = sanitizeMemberPayload(req.body);
     if (!cleanData.name || typeof cleanData.name !== "string") {
       return res.status(400).json({ error: "Full Name is required." });
@@ -257,7 +268,9 @@ router.put("/members/:id", requirePermission("canManageMembers"), async (req, re
     const m = await Member.findById(req.params.id);
     if (!m) return res.status(404).json({ error: "Member not found" });
 
-    const cleanData = sanitizeMemberPayload(req.body);
+    if ((m.isDeleted || m.status==="archived") && !(req.user.role==="superadmin" || req.user.permissions?.canDeleteMembers===true)) return res.status(403).json({error:"Archive access requires member archive permission"});
+    if (req.body.photo && req.body.photo !== m.photo && !validPhoto(req.body.photo)) return res.status(400).json({error:"Upload a JPEG, PNG or WebP image."});
+    const cleanData = sanitizeMemberPayload({...m.toObject(),...req.body});
 
     if (cleanData.status && cleanData.status !== m.status) {
       if ([m.status, cleanData.status].includes("archived") && !(req.user.role === "superadmin" || req.user.permissions?.canDeleteMembers === true)) {
@@ -333,7 +346,7 @@ router.get("/export", requirePermission("canExportData"), async (req, res) => {
 router.get("/directory", requirePermission("canExportData"), async (req, res) => {
   const members = await Member.find({ isDeleted: { $ne: true } }).sort({ familyName: 1, name: 1 });
   
-  const families = {};
+  const families = Object.create(null);
   for (const m of members) {
     const fam = m.familyName || "General Roster";
     if (!families[fam]) families[fam] = [];
@@ -364,7 +377,7 @@ router.get("/directory", requirePermission("canExportData"), async (req, res) =>
       <h1>⛪ Salem PBC - Official Church Directory</h1>
       <p style="color: #64748b; margin-top: -15px;">Generated on ${new Date().toLocaleDateString('en-US', { dateStyle: 'full' })}</p>
     </div>
-    <button class="print-btn" onclick="window.print()">🖨️ Print / Save as PDF</button>
+    <p>Use your browser’s Print command (Ctrl+P) to print or save as PDF.</p>
   </div>`;
 
   for (const [famName, famMembers] of Object.entries(families)) {
@@ -493,6 +506,7 @@ router.post("/members/bulk", requirePermission("canManageMembers"), async (req, 
     if (sanitizedSet.status !== undefined && !["active","inactive","transferred","deceased","archived"].includes(sanitizedSet.status)) return res.status(400).json({error:"Invalid member status"});
     if (sanitizedSet.status === "archived") return res.status(400).json({ error: "Use archive action" });
     const targets = await Member.find({ _id: { $in: ids }, isDeleted: { $ne: true }, status: { $ne: "archived" } });
+    if (targets.length !== new Set(ids.map(String)).size) return res.status(409).json({error:"Some selected member records are archived or no longer available"});
     if (sanitizedSet.status && targets.some(member => !validateStatusTransition(member.status, sanitizedSet.status))) {
       return res.status(409).json({ error: "Invalid status transition in selection" });
     }
