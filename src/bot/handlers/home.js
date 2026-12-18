@@ -46,13 +46,13 @@ export const homeScreen = user => {
   ];
   const keyboard = visibleRows(rows, user);
   if (webAppUrl.startsWith("https://")) keyboard.push([{ text: "Open web workspace", web_app: { url: webAppUrl } }]);
-  return { text: "<b>Salem Primitive Baptist Church</b>\n\nChoose what you need to do.", keyboard };
+  return { text: "<b>Salem Primitive Baptist Church</b>\n\nChurch administration", keyboard };
 };
 
 export const toolsScreen = user => ({
   text: "<b>More tools</b>",
   keyboard: visibleRows([
-    [btn("Bible lookup", "help:topic:scripture", "canSendGreetings"), btn("Upcoming celebrations", "upcoming:show:7", "canSendGreetings")],
+    [btn("Bible lookup", "bible:lookup", "canSendGreetings"), btn("Upcoming celebrations", "upcoming:show:7", "canSendGreetings")],
     [btn("Custom verses", "bible:page:1:all", "canSendGreetings"), btn("Memorials", "memorial:page:1", "canManageMembers")],
     [btn("Templates", "templates:show", "canManageTemplates"), btn("Monthly calendar", "calendar:show:current", "canManageEvents")],
     [btn("Access & invitations", "users:list", "canManageUsers"), btn("Settings", "settings:show", "canEditSettings")],
@@ -86,18 +86,18 @@ export const registerHome = (bot, register) => {
         });
 
         clearState(msg.chat.id);
-        const welcomeText = `🎉 <b>Welcome to Salem PBC!</b>\n\nவணக்கம் <b>${escapeHtml(user.name)}</b>!\nYour invitation has been accepted. You have been granted <b>${user.role === "staff" ? "Staff" : "Co-Admin"}</b> access to the church bot.\n\nTap below to open the main menu:`;
+        const welcomeText = `<b>Welcome to Salem PBC!</b>\n\nவணக்கம் <b>${escapeHtml(user.name)}</b>!\nYour invitation has been accepted. You have been granted <b>${escapeHtml(user.role)}</b> access to the church bot.\n\nTap below to open the main menu:`;
         await bot.sendMessage(msg.chat.id, welcomeText, {
           parse_mode: "HTML",
           reply_markup: {
-            inline_keyboard: [[{ text: "🏠 Open Main Menu", callback_data: "home:show" }]]
+            inline_keyboard: [[{ text: "Open Main Menu", callback_data: "home:show" }]]
           }
         });
 
         if (process.env.ADMIN_ID) {
           await bot.sendMessage(
             process.env.ADMIN_ID,
-            `🔔 <b>New Leader Joined via Invite Link:</b>\n👤 <b>${escapeHtml(user.name)}</b> (@${escapeHtml(user.username || "N/A")})\nRole: <b>${escapeHtml(user.role)}</b>\nID: <code>${user.telegramId}</code>`,
+            `<b>New Leader Joined via Invite Link:</b>\n<b>${escapeHtml(user.name)}</b> (@${escapeHtml(user.username || "N/A")})\nRole: <b>${escapeHtml(user.role)}</b>\nID: <code>${user.telegramId}</code>`,
             { parse_mode: "HTML" }
           ).catch(() => {});
         }
@@ -105,7 +105,7 @@ export const registerHome = (bot, register) => {
       } catch (err) {
         return await bot.sendMessage(
           msg.chat.id,
-          `⚠️ <b>Invalid or Expired Invite Link</b>\n\n${escapeHtml(err.message)}.\nPlease ask the church administrator to send a fresh invite link.`,
+          `<b>Invalid or Expired Invite Link</b>\n\n${escapeHtml(err.message)}.\nPlease ask the church administrator to send a fresh invite link.`,
           { parse_mode: "HTML" }
         );
       }
@@ -113,13 +113,13 @@ export const registerHome = (bot, register) => {
 
     // 3. Unauthorized visitor: friendly access request prompt
     const name = `${msg.from?.first_name || ""} ${msg.from?.last_name || ""}`.trim() || msg.from?.username || "Friend";
-    const promptText = `✝️ <b>Salem Primitive Baptist Church</b>\n<i>Church Management Bot (SPBC)</i>\n\nவணக்கம் <b>${escapeHtml(name)}</b>!\nThis bot is restricted to authorized church pastors, leaders, and staff.\n\nIf you are part of church leadership, tap below to request access. The administrator will be notified to approve you with a single tap.`;
+    const promptText = `<b>Salem Primitive Baptist Church</b>\n<i>Church Management Bot (SPBC)</i>\n\nவணக்கம் <b>${escapeHtml(name)}</b>!\nThis bot is restricted to authorized church pastors, leaders, and staff.\n\nIf you are part of church leadership, tap below to request access. The administrator will review your request.`;
 
     await bot.sendMessage(msg.chat.id, promptText, {
       parse_mode: "HTML",
       reply_markup: {
         inline_keyboard: [
-          [{ text: "🙋‍♂️ Request Access / அனுமதி கோரவும்", callback_data: "auth:request" }]
+          [{ text: "Request Access / அனுமதி கோரவும்", callback_data: "auth:request" }]
         ]
       }
     });

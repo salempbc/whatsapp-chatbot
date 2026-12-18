@@ -40,7 +40,8 @@ export const COMMANDS = Object.freeze({
   export: command("exports", "Choose member export format", { route: "export:run" }),
   backup: command("exports", "Check encrypted backup status", { route: "export:backup" }),
   ping: command("general", "Check bot responsiveness"),
-  skip: command("general", "Skip an optional wizard field", { stateOnly: true })
+  skip: command("general", "Skip an optional wizard field", { stateOnly: true }),
+  clear: command("general", "Remove an optional member field", { stateOnly: true })
 });
 const byName = new Map(Object.entries(COMMANDS).flatMap(([name, spec]) =>
   [[name, name], ...(spec.aliases || []).map(alias => [alias, name])]));
@@ -74,3 +75,5 @@ export function parseCommand(text, botUsername = "") {
 }
 
 export const SKIPPABLE_STATES = new Set(["members.addDob", "members.linkWedding", "events.addTime", "tasks.addDueDate"]);
+
+export const canClearField = state => state?.type === "members.editField" && ["dob","wedding","family","role","phone","address"].includes(state.field);

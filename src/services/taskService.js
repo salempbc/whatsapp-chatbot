@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { churchDate } from "./eventService.js";
 import Task from "../models/Task.js";
 import AuditLog from "../models/AuditLog.js";
 
@@ -30,25 +31,23 @@ export const parseQuickAddTask = (text) => {
 
   // 3. Extract Date (today, tomorrow, in N days)
   let dueDate = "";
-  const now = new Date();
-  const todayStr = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }))
-    .toISOString()
-    .slice(0, 10);
+  const todayStr = churchDate().iso;
+  const now = new Date(todayStr + "T00:00:00Z");
 
   if (/\btoday\b/i.test(str)) {
     dueDate = todayStr;
     str = str.replace(/\btoday\b/i, "").trim();
   } else if (/\btomorrow\b/i.test(str)) {
     const d = new Date(now);
-    d.setDate(d.getDate() + 1);
+    d.setUTCDate(d.getUTCDate() + 1);
     dueDate = d.toISOString().slice(0, 10);
     str = str.replace(/\btomorrow\b/i, "").trim();
   } else {
     const inDaysMatch = str.match(/\bin\s+(\d+)\s+days?\b/i);
-    if (inDaysMatch) {
+    if (inDaysMatch && Number(inDaysMatch[1]) <= 3650) {
       const days = parseInt(inDaysMatch[1], 10);
       const d = new Date(now);
-      d.setDate(d.getDate() + days);
+      d.setUTCDate(d.getUTCDate() + days);
       dueDate = d.toISOString().slice(0, 10);
       str = str.replace(inDaysMatch[0], "").trim();
     }

@@ -178,3 +178,72 @@ test("Date options follow IST at the UTC date boundary; only calendar-valid date
   assert.equal(isIsoDate("2026-02-30"), false);
   assert.equal(isIsoDate("2024-02-29"), true);
 });
+
+test("Concurrent date taps create only one task", async t => {
+  const created=[];
+  t.mock.method(Task,"create",async data=>{created.push(data);await new Promise(r=>setTimeout(r,25));return {...data,_id:"fixture",toObject:()=>data};});
+  t.mock.method(AuditLog,"create",async()=>({}));
+  const bot=fixture();
+  await bot.msg("/tasks add");await bot.msg("Prepare agenda");
+  await Promise.all([bot.tap("tasks:date:skip"),bot.tap("tasks:date:skip")]);
+  assert.equal(created.length,1);
+  assert.equal(getState(bot.id),null);
+});
+
+test("Family list uses short IDs rather than Tamil names as callback payloads", async t=>{
+  const name="குடும்பம் ".repeat(25);
+  const id="507f1f77bcf86cd799439011";
+  t.mock.method(Member,"find",()=>query([{_id:id,name:"Example",familyName:name}]));
+  const bot=fixture();await bot.tap("members:family");
+  const keyboard=bot.edits.at(-1).opts.reply_markup.inline_keyboard.flat();
+  assert.ok(keyboard.some(b=>b.callback_data==="members:familyid:"+id+":0"));
+  assert.ok(keyboard.every(b=>Buffer.byteLength(b.callback_data||"")<=64));
+});
+
+test("Member /clear removes optional text without permitting name deletion", async t=>{
+  const member={_id:"fixture",name:"Example",role:"Pastor",isPastor:true,save:async()=>{}};
+  t.mock.method(Member,"findById",async()=>member);
+  const bot=fixture();
+  setState(bot.id,{type:"members.editField",id:"fixture",field:"role"});
+  await bot.msg("/clear");
+  assert.equal(member.role,"");assert.equal(member.isPastor,false);assert.equal(getState(bot.id),null);
+  setState(bot.id,{type:"members.editField",id:"fixture",field:"name"});
+  await bot.msg("/clear");
+  assert.equal(member.name,"Example");assert.equal(getState(bot.id).field,"name");
+  clearState(bot.id);
+});
+
+test("Bible button opens a real lookup form and renders escaped Tamil scripture",async t=>{
+  const {default:Bible}=await import("../src/models/Bible.js");
+  t.mock.method(Bible,"find",()=>query([{verse:16,bookName:"யோவான்",text:"உலகம் & அன்பு"}]));
+  const bot=fixture(volunteer);
+  await bot.tap("bible:lookup");
+  assert.equal(getState(bot.id).type,"bible.lookup");
+  await bot.msg("John 3:16");
+  assert.match(bot.sent.at(-1).text,/உலகம் &amp; அன்பு/);
+  assert.equal(getState(bot.id),null);
+});
+
+test("Shared screen utility keeps Unicode intact, clamps pages and omits denied or oversize actions",async()=>{
+  const {messageParts,pageOf,normalizeKeyboard,withScreenContext}=await import("../src/bot/ui.js");
+  const text="தமிழ் 🙏 ".repeat(1100);
+  const chunks=messageParts(text);
+  assert.equal(chunks.join(""),text);
+  assert.ok(chunks.every(part=>part.length<=3900));
+  assert.deepEqual(pageOf([1,2,3],999,2).items,[3]);
+  const keyboard=withScreenContext(route=>route==="home:show",()=>normalizeKeyboard([[
+    {text:"Menu",callback_data:"home:show"},{text:"Family",callback_data:"தமிழ்".repeat(12)},{text:"Admin",callback_data:"users:list"}
+  ]]));
+  assert.deepEqual(keyboard,[[{text:"Menu",callback_data:"home:show"}]]);
+});
+
+test("Spouse selection uses a callback payload within Telegram's byte limit",async t=>{
+  const id="507f1f77bcf86cd799439011",other="507f1f77bcf86cd799439012";
+  t.mock.method(Member,"findById",async()=>({_id:id,name:"Example",gender:"male"}));
+  t.mock.method(Member,"find",()=>query([{_id:other,name:"Example two"}]));
+  const bot=fixture();
+  await bot.tap("members:link:"+id);
+  const keys=bot.edits.at(-1).opts.reply_markup.inline_keyboard.flat().map(b=>b.callback_data);
+  assert.ok(keys.includes("members:pair:"+id+":"+other));
+  assert.ok(keys.every(k=>Buffer.byteLength(k)<=64));
+});

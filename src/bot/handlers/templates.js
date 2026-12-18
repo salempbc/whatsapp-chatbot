@@ -1,113 +1,27 @@
 import Template from "../../models/Template.js";
-import { renderScreen } from "../ui.js";
-import { setState, clearState } from "../session.js";
-
-/* ================= SCREENS ================= */
-
-const homeScreen = () => ({
-  text: "<b>📝 Message Templates</b>\n<i>Select an event type to manage its templates:</i>",
-  keyboard: [
-    [{ text: "🎂 Birthday", callback_data: "templates:type:birthday" }],
-    [{ text: "💍 Wedding", callback_data: "templates:type:wedding" }],
-    [{ text: "🏠 Home", callback_data: "home:show" }]
-  ]
-});
-
-const categoryScreen = (type) => ({
-  text: `<b>📝 Templates</b>\n<i>Select a category to view or edit:</i>`,
-  keyboard: [
-    [{ text: "📘 Formal", callback_data: `templates:list:${type}:formal` }],
-    [{ text: "⚡ Short",  callback_data: `templates:list:${type}:short` }],
-    [{ text: "🔙 Back", callback_data: "templates:show" }]
-  ]
-});
-
-const listScreen = async (type, category) => {
-  const templates = await Template.find({ type, category });
-
-  const rows = templates.map((t) => [
-    { text: t.content.slice(0, 30) + "...", callback_data: `templates:view:${t._id}` }
-  ]);
-
-  rows.push([{ text: "➕ Add", callback_data: `templates:add:${type}:${category}` }]);
-  rows.push([{ text: "🔙 Back", callback_data: `templates:type:${type}` }]);
-
-  return { text: `<b>📝 Templates (${templates.length})</b>\n\n<blockquote>Select a template to preview or edit it.</blockquote>`, keyboard: rows };
+import { renderScreen,panel,button,menu,pageOf,pager,escapeHtml,statusLabel,detail } from "../ui.js";
+import { setState,clearState } from "../session.js";
+const types=["birthday","wedding"],categories=["formal","poetic","short"];
+const valid=(type,category)=>types.includes(type)&&categories.includes(category);
+const root=()=>panel("Greeting templates","Choose a celebration.",[types.map(type=>button(statusLabel(type),"templates:type:"+type)),[menu()]]);
+const list=async(type,category,page=0)=>{
+  if(!valid(type,category))return root();
+  const p=pageOf(await Template.find({type,category}).sort({_id:1}),page,6);
+  return panel(statusLabel(type)+" · "+statusLabel(category),p.label+(p.total?"":"\n\nNo templates yet."),[[button("Add template",`templates:add:${type}:${category}`)],...p.items.map(t=>[button(t.content,`templates:view:${t._id}`)]),...pager(p.page,p.pages,n=>`templates:list:${type}:${category}:${n}`),categories.map(c=>button((c===category?"• ":"")+statusLabel(c),`templates:list:${type}:${c}`)),[button("Celebrations","templates:show"),menu()]]);
 };
-
-const viewScreen = (tpl) => ({
-  text: `<b>📝 Template Preview</b>\n\n<blockquote>${tpl.content}</blockquote>\n<b>Usage count:</b> ${tpl.usageCount}`, 
-  keyboard: [
-    [
-      { text: "✏️ Edit", callback_data: `templates:edit:${tpl._id}` },
-      { text: "🗑 Delete", callback_data: `templates:delconfirm:${tpl._id}` }
-    ],
-    [{ text: "🔙 Back", callback_data: `templates:list:${tpl.type}:${tpl.category}` }]
-  ]
-});
-
-/* ================= CALLBACK ROUTES ================= */
-
-export const templatesCallbacks = {
-  "templates:show": async ({ bot, chatId, messageId }) => {
-    await renderScreen(bot, chatId, messageId, homeScreen());
-  },
-
-  "templates:type": async ({ bot, chatId, messageId, args }) => {
-    await renderScreen(bot, chatId, messageId, categoryScreen(args[0]));
-  },
-
-  "templates:list": async ({ bot, chatId, messageId, args }) => {
-    const [type, category] = args;
-    await renderScreen(bot, chatId, messageId, await listScreen(type, category));
-  },
-
-  "templates:view": async ({ bot, chatId, messageId, args }) => {
-    const tpl = await Template.findById(args[0]);
-    if (!tpl) return bot.sendMessage(chatId, "❌ Template not found");
-    await renderScreen(bot, chatId, messageId, viewScreen(tpl));
-  },
-
-  "templates:add": async ({ bot, chatId, args }) => {
-    const [type, category] = args;
-    setState(chatId, { type: "templates.add", tplType: type, category });
-    await bot.sendMessage(chatId, "<b>➕ Add Template</b>\n\nSend the exact template text below. You can use <code>{name}</code>, <code>{designation}</code>, etc.", { parse_mode: "HTML" });
-  },
-
-  "templates:edit": async ({ bot, chatId, args }) => {
-    setState(chatId, { type: "templates.edit", id: args[0] });
-    await bot.sendMessage(chatId, "<b>✏️ Edit Template</b>\n\nSend the completely new text below:", { parse_mode: "HTML" });
-  },
-
-  "templates:delconfirm": async ({ bot, chatId, messageId, args }) => {
-    const id = args[0];
-    await renderScreen(bot, chatId, messageId, {
-      text: "Delete this template?",
-      keyboard: [[
-        { text: "✅ Yes", callback_data: `templates:delyes:${id}` },
-        { text: "❌ No", callback_data: `templates:view:${id}` }
-      ]]
-    });
-  },
-
-  "templates:delyes": async ({ bot, chatId, messageId, args }) => {
-    await Template.deleteOne({ _id: args[0] });
-    await renderScreen(bot, chatId, messageId, homeScreen());
-  }
+const view=t=>panel(statusLabel(t.type)+" · "+statusLabel(t.category),escapeHtml(t.content)+"\n\n"+detail("Times used",t.usageCount||0),[[button("Edit",`templates:edit:${t._id}`),button("Delete",`templates:delconfirm:${t._id}`)],[button("Templates",`templates:list:${t.type}:${t.category}`),menu()]]);
+export const templatesCallbacks={
+  "templates:show":async({bot,chatId,messageId})=>{clearState(chatId);await renderScreen(bot,chatId,messageId,root());},
+  "templates:type":async({bot,chatId,messageId,args})=>{clearState(chatId);await renderScreen(bot,chatId,messageId,await list(args[0],"formal"));},
+  "templates:list":async({bot,chatId,messageId,args})=>{clearState(chatId);await renderScreen(bot,chatId,messageId,await list(...args));},
+  "templates:view":async({bot,chatId,messageId,args})=>{clearState(chatId);const t=await Template.findById(args[0]);await renderScreen(bot,chatId,messageId,t?view(t):root());},
+  "templates:add":async({bot,chatId,messageId,args})=>{const [type,category]=args;if(!valid(type,category))return "Invalid category.";setState(chatId,{type:"templates.add",tplType:type,category});await renderScreen(bot,chatId,messageId,panel("New template","Send the template text. Use <code>{name}</code> and <code>{designation}</code> where needed.",[[button("Cancel",`templates:list:${type}:${category}`)]]));},
+  "templates:edit":async({bot,chatId,messageId,args})=>{const t=await Template.findById(args[0]);if(!t)return "Template unavailable.";setState(chatId,{type:"templates.edit",id:args[0]});await renderScreen(bot,chatId,messageId,panel("Edit template","Send the replacement text.",[[button("Cancel",`templates:view:${args[0]}`)]]));},
+  "templates:delconfirm":async({bot,chatId,messageId,args})=>{const t=await Template.findById(args[0]);if(!t)return "Template unavailable.";await renderScreen(bot,chatId,messageId,panel("Delete template?",escapeHtml(t.content),[[button("Delete",`templates:delyes:${t._id}`),button("Keep",`templates:view:${t._id}`)]]));},
+  "templates:delyes":async({bot,chatId,messageId,args})=>{const t=await Template.findById(args[0]);if(!t)return "Template unavailable.";await Template.deleteOne({_id:t._id});await renderScreen(bot,chatId,messageId,await list(t.type,t.category));}
 };
-
-/* ================= TEXT-INPUT (STATE) ROUTES ================= */
-
-export const templatesStateHandlers = {
-  "templates.add": async ({ bot, chatId, text, state }) => {
-    await Template.create({ type: state.tplType, category: state.category, content: text });
-    clearState(chatId);
-    await bot.sendMessage(chatId, "✅ <b>Template successfully added!</b> Type /menu to return to dashboard.", { parse_mode: "HTML" });
-  },
-
-  "templates.edit": async ({ bot, chatId, text, state }) => {
-    await Template.updateOne({ _id: state.id }, { content: text });
-    clearState(chatId);
-    await bot.sendMessage(chatId, "✅ <b>Template updated!</b> Type /menu to return to dashboard.", { parse_mode: "HTML" });
-  }
+const validText=text=>text.trim()&&text.length<=3900;
+export const templatesStateHandlers={
+  "templates.add":async({bot,chatId,text,state})=>{if(!validText(text))return bot.sendMessage(chatId,"Enter template text up to 3,900 characters.");const t=await Template.create({type:state.tplType,category:state.category,content:text});clearState(chatId);await renderScreen(bot,chatId,null,view(t));},
+  "templates.edit":async({bot,chatId,text,state})=>{if(!validText(text))return bot.sendMessage(chatId,"Enter template text up to 3,900 characters.");const t=await Template.findByIdAndUpdate(state.id,{content:text},{new:true});clearState(chatId);await renderScreen(bot,chatId,null,t?view(t):root());}
 };
