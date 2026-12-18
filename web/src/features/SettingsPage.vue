@@ -1,9 +1,19 @@
 <script>
+import { ref } from "vue";
 import ScheduleStatus from "../components/ScheduleStatus.vue";
 export default {
   components:{ScheduleStatus},
   props: { context: { type: Object, required: true } },
-  setup(props) { return props.context; }
+  setup(props) {
+    const photoTesting=ref(false),photoTestMessage=ref('');
+    async function verifyPhotoStorage(){
+      photoTesting.value=true;photoTestMessage.value='';
+      try { const result=await props.context.apiCall('/actions/test-photo-storage','POST');photoTestMessage.value=result.message; }
+      catch(e){photoTestMessage.value=e.message||'Photo storage verification failed.';}
+      finally{photoTesting.value=false;}
+    }
+    return {...props.context,photoTesting,photoTestMessage,verifyPhotoStorage};
+  }
 };
 </script>
 <template>
@@ -138,6 +148,13 @@ export default {
             <div class="text-[10px] text-indigo-600 dark:text-indigo-400">Prepare greetings for review</div>
           </button>
         </div>
+      </section>
+
+      <section v-if="can('canEditSettings')" class="sheet form-sheet">
+        <div class="sheet-heading"><h2>Member photo storage</h2><span class="status-tag">{{ settings.photoStorageMode === 'blomp' ? 'Blomp configured' : settings.photoStorageMode === 'incomplete' ? 'Configuration incomplete' : 'MongoDB / Telegram' }}</span></div>
+        <p class="muted text-sm">New portraits use private Blomp storage when configured. The morning greeting review sends approved portraits to the primary administrator’s private Telegram chat.</p>
+        <button v-if="settings.photoStorageMode==='blomp'" class="action-secondary" :disabled="photoTesting" @click="verifyPhotoStorage">{{ photoTesting ? 'Testing…' : 'Test storage connection' }}</button>
+        <p v-if="photoTestMessage" role="status">{{ photoTestMessage }}</p>
       </section>
 
       <!-- Disaster Recovery & Automated Backup Health Card -->

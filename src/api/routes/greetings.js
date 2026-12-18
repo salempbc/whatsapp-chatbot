@@ -8,6 +8,16 @@ import { listTodayGreetings, prepareTodayGreetings, regenerateGreeting, markGree
 import { createRouter } from "../router.js";
 
 const router = createRouter();
+// A log is a text draft, not a second copy of a portrait. Always resolve the
+// current member and their current permission before exposing photo availability.
+async function publicGreetings(records){
+  const list=records.map(r=>r.toObject?r.toObject():r);
+  const ids=list.map(r=>r.memberId).filter(Boolean);
+  const members=ids.length?await Member.find({_id:{$in:ids},isDeleted:{$ne:true},isActive:{$ne:false},photoForGreetings:{$ne:false},photo:{$exists:true,$nin:["",null]}}).select("_id").lean():[];
+  const available=new Set(members.map(m=>String(m._id)));
+  return list.map(({photo:_photo,...row})=>({...row,hasPhoto:available.has(String(row.memberId))}));
+}
+const publicGreeting=async row=>(await publicGreetings([row]))[0];
 
 
 /* Upcoming Celebrations */
@@ -15,7 +25,11 @@ router.get("/upcoming", requirePermission("canSendGreetings"), async (req, res) 
   try {
     const days = req.query.days === undefined ? 30 : Number(req.query.days);
     if (!Number.isInteger(days) || days < 1 || days > 365) return res.status(400).json({error: "Days must be between 1 and 365"});
-    const data = await getUpcomingEvents(days, { projection: "name role familyName spouseName birthday wedding isMarried" });
+    const data = await getUpcomingEvents(days, { projection: "name role familyName spouseName birthday wedding isMarried photo photoForGreetings" });
+    for(const entries of [data.birthdays,data.weddings])for(const entry of entries){
+      const {photo,photoForGreetings,...member}=entry.member;
+      entry.member={...member,hasPhoto:Boolean(photo)&&photoForGreetings!==false};
+    }
     res.json(data);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.status ? err.message : "Greeting request failed" });
@@ -26,20 +40,20 @@ router.get("/upcoming", requirePermission("canSendGreetings"), async (req, res) 
 router.get("/greetings/today", requirePermission("canSendGreetings"), async (req, res) => {
   try {
     const logs = await listTodayGreetings();
-    res.json(logs);
+    res.json(await publicGreetings(logs));
   } catch (err) {
     res.status(err.status || 500).json({ error: err.status ? err.message : "Greeting request failed" });
   }
 });
 
 router.post("/greetings/today/prepare", requirePermission("canSendGreetings"), async (req, res) => {
-  res.json(await prepareTodayGreetings());
+  res.json(await publicGreetings(await prepareTodayGreetings()));
 });
 
 router.post("/greetings/:id/regenerate", requirePermission("canSendGreetings"), async (req, res) => {
   try {
     const log = await regenerateGreeting(req.params.id, req.body);
-    res.json({ success: true, greeting: log });
+    res.json({ success: true, greeting: await publicGreeting(log) });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.status ? err.message : "Greeting request failed" });
   }
@@ -48,7 +62,7 @@ router.post("/greetings/:id/regenerate", requirePermission("canSendGreetings"), 
 router.post("/greetings/:id/shared", requirePermission("canSendGreetings"), async (req, res) => {
   try {
     const log = await markGreetingAsShared(req.params.id);
-    res.json({ success: true, greeting: log });
+    res.json({ success: true, greeting: await publicGreeting(log) });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.status ? err.message : "Greeting request failed" });
   }
@@ -57,7 +71,7 @@ router.post("/greetings/:id/shared", requirePermission("canSendGreetings"), asyn
 router.post("/greetings/:id/skip", requirePermission("canSendGreetings"), async (req, res) => {
   try {
     const log = await skipGreeting(req.params.id);
-    res.json({ success: true, greeting: log });
+    res.json({ success: true, greeting: await publicGreeting(log) });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.status ? err.message : "Greeting request failed" });
   }
@@ -68,7 +82,7 @@ router.put("/greetings/:id/text", requirePermission("canSendGreetings"), async (
     const { text } = req.body;
     if (typeof text !== "string" || !text.trim() || text.length > 12000) return res.status(400).json({ error: "Text must contain 1–12000 characters" });
     const log = await updateGreetingText(req.params.id, text);
-    res.json({ success: true, greeting: log });
+    res.json({ success: true, greeting: await publicGreeting(log) });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.status ? err.message : "Greeting request failed" });
   }
@@ -113,7 +127,7 @@ router.post("/actions/preview-wish", requirePermission("canSendGreetings"), asyn
     res.json({
       success: true,
       preview,
-      photo: member.photo || null,
+      hasPhoto: Boolean(member.photo)&&member.photoForGreetings!==false,
       verse: verseObj
     });
   } catch (err) {

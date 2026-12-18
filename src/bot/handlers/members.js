@@ -1,3 +1,4 @@
+import {sendMemberPhoto,storeTelegramPhoto,cleanupOldPhoto} from "../../services/photoStorage.js";
 import Member from "../../models/Member.js";
 import { findSimilar, softDeleteMember } from "../../services/memberService.js";
 import { PAGE_SIZE, isIsoDate, deriveMMDD, renderScreen, escapeHtml, panel, detail, button, menu, pageOf, pager, statusLabel } from "../ui.js";
@@ -380,7 +381,7 @@ export const membersCallbacks = {
     await sendProfile(bot, chatId, args[0],messageId);
   },
 
-  "members:picture":async({bot,chatId,args})=>{const m=await Member.findById(args[0]);if(!m||m.isDeleted||!m.photo)return "No photo available.";await bot.sendPhoto(chatId,m.photo,{caption:String(m.name).slice(0,800)});},
+  "members:picture":async({bot,chatId,args})=>{const m=await Member.findById(args[0]);if(!m||m.isDeleted||!m.photo)return "No photo available.";await sendMemberPhoto(bot,chatId,m.photo,String(m.name).slice(0,800));},
   "members:photo": async ({ bot, chatId, args }) => {
     setState(chatId, { type: "members.photo", memberId: args[0] });
     await bot.sendMessage(chatId, "Send photo:");
@@ -388,7 +389,8 @@ export const membersCallbacks = {
 
   "members:photodel": async ({ bot, chatId, args }) => {
     const id = args[0];
-    await Member.updateOne({ _id: id, isDeleted: { $ne: true } }, { $unset: { photo: "" } });
+    const member=await Member.findOneAndUpdate({_id:id,isDeleted:{$ne:true}},{$unset:{photo:""}},{returnDocument:"before"});
+    if(member?.photo)await cleanupOldPhoto(member.photo);
     await bot.sendMessage(chatId, "Photo removed");
     await sendProfile(bot, chatId, id);
   },
@@ -599,8 +601,12 @@ export const membersStateHandlers = {
 };
 
 export const handlePhotoUpload = async ({ bot, chatId, fileId, state }) => {
-  const result=await Member.updateOne({ _id: state.memberId, isDeleted: { $ne: true } }, { photo: fileId });
-  if(!result.matchedCount){clearState(chatId);return bot.sendMessage(chatId,"Member unavailable.");}
+  const member=await Member.findOne({_id:state.memberId,isDeleted:{$ne:true}});
+  if(!member){clearState(chatId);return bot.sendMessage(chatId,"Member unavailable.");}
+  const previous=member.photo;
+  const photo=await storeTelegramPhoto(fileId);
+  try{member.photo=photo;await member.save();}catch(err){await cleanupOldPhoto(photo);throw err;}
+  await cleanupOldPhoto(previous);
   clearState(chatId);
   await bot.sendMessage(chatId, "Photo saved");
   await sendProfile(bot, chatId, state.memberId);

@@ -96,9 +96,13 @@
                   <div class="text-[10px] text-slate-400">Review and edit message</div>
                 </div>
               </div>
-              <textarea v-model="wishModal.text" rows="6" class="w-full text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-sans bg-transparent resize-none focus:outline-none"></textarea>
+              <textarea aria-label="Greeting text" v-model="wishModal.text" rows="6" class="w-full text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-sans bg-transparent resize-none focus:outline-none"></textarea>
             </div>
 
+            <div v-if="wishModal.photo && wishModal.member?._id" class="portrait-preview">
+              <img :src="photoUrl(wishModal.member._id)+'?purpose=greeting'" alt="Member portrait" />
+              <a :href="photoUrl(wishModal.member._id)+'?purpose=greeting'" download class="action-secondary">Download photo</a>
+            </div>
             <!-- WhatsApp Status Poster Preview -->
             <div v-if="wishModal.cardDataUrl" class="rounded-2xl overflow-hidden border border-amber-500/40 shadow-xl relative bg-slate-950 p-1">
               <img :src="wishModal.cardDataUrl" class="w-full max-h-56 object-contain rounded-xl" alt="Celebration Card Poster" />
@@ -1118,6 +1122,8 @@ export default {
       isChild: false,
       isPastor: false,
       isActive: true,
+      photo: '',
+      photoForGreetings: true,
       customData: {}
     });
     const form = ref(defaultForm());
@@ -1782,6 +1788,8 @@ export default {
 
       // Filter by Status / Demographics
       if (memberFilter.value === 'active') list = list.filter(m => m.isActive !== false);
+      if (memberFilter.value === 'missingPhoto') list = list.filter(m => m.isActive !== false && !m.photo);
+      if (memberFilter.value === 'withPhoto') list = list.filter(m => m.isActive !== false && m.photo);
       if (memberFilter.value === 'inactive') list = list.filter(m => m.isActive === false);
       if (memberFilter.value === 'married') list = list.filter(m => m.isMarried);
       if (memberFilter.value === 'pastor') list = list.filter(m => m.isPastor);
@@ -2022,7 +2030,7 @@ export default {
     // Member Form
     const openMemberForm = (m = null) => {
       if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
-      const base = m ? { ...defaultForm(), ...m, customData: m.customData || {} } : defaultForm();
+      const base = m ? { ...defaultForm(), ...m, photo: m.photo ? 'stored' : '', customData: m.customData || {} } : defaultForm();
       if (base.isPastor && !base.role) {
         base.role = 'Pastor';
       } else if (!base.isPastor && /pastor/i.test(base.role || '')) {
@@ -2113,7 +2121,7 @@ export default {
           weddingDate: form.value.isMarried ? form.value.weddingDate : ''
         };
 
-        if (form.value._id && members.value.find(m => m._id === form.value._id)?.photo === payload.photo) delete payload.photo;
+        if (form.value._id && payload.photo === 'stored') delete payload.photo;
         if (!form.value._id) {
           // Pre-save duplicate collision inspection
           const dupRes = await apiCall('/members/check-duplicate', 'POST', {name: payload.name, phone: payload.phone, dob: payload.dob, familyName: payload.familyName}).catch(() => ({ duplicates: [] }));
@@ -3018,7 +3026,7 @@ export default {
         type,
         style,
         text: '',
-        photo: member.photo || null,
+        photo: Boolean(member.hasPhoto || (member.photo && member.photoForGreetings !== false)),
         cardDataUrl: null,
         cardGenerating: false
       };
@@ -3031,7 +3039,7 @@ export default {
           forceNew: true
         });
         wishModal.value.text = res.preview;
-        wishModal.value.photo = res.photo;
+        wishModal.value.photo = Boolean(res.hasPhoto);
       } catch (err) {
         wishModal.value.text = `இனிய ${type === 'birthday' ? 'பிறந்தநாள்' : 'திருமண நாள்'} வாழ்த்துகள், ${member.name}!`;
       } finally {
@@ -3053,7 +3061,7 @@ export default {
         });
         if (res && res.preview) {
           wishModal.value.text = res.preview;
-          if (res.photo) wishModal.value.photo = res.photo;
+          wishModal.value.photo = Boolean(res.hasPhoto);
           showToast("✨ Fresh greeting card generated!");
         } else {
           showToast("⚠️ Could not generate fresh wish");
@@ -3097,7 +3105,7 @@ export default {
       wishModal.value.cardGenerating = true;
       try {
         const { generateCelebrationCard } = await import('./js/canvasCardGenerator.js');
-        const pUrl = wishModal.value.member?._id ? photoUrl(wishModal.value.member._id) : null;
+        const pUrl = wishModal.value.photo && wishModal.value.member?._id ? photoUrl(wishModal.value.member._id) + '?purpose=greeting' : null;
         const dataUrl = await generateCelebrationCard({
           member: wishModal.value.member,
           type: wishModal.value.type,

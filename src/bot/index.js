@@ -2,6 +2,7 @@ import TelegramBot from "node-telegram-bot-api";
 import crypto from "crypto";
 import { menuCommands } from "./commands.js";
 import { registerRouter } from "./router.js";
+import { sendMemberPhoto } from "../services/photoStorage.js";
 
 let bot;
 
@@ -97,7 +98,7 @@ export const sendMessage = async (text, member = null) => {
     messageQueue.push(async () => {
       try {
         if (member?.photo) {
-          await bot.sendPhoto(targetChat, member.photo, { caption: text, parse_mode: "HTML" });
+          await sendMemberPhoto(bot,targetChat,member.photo,String(text||"").replace(/<[^>]*>/g,""));
         } else {
           await bot.sendMessage(targetChat, text, { parse_mode: "HTML" });
         }

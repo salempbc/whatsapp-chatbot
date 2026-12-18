@@ -1,7 +1,7 @@
 """Real-browser, real-API integration audit using an isolated Mongo database.
 Run npm run build first. No production credentials or external bot requests.
 """
-import json, os, subprocess, sys, threading
+import base64, json, os, subprocess, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
@@ -99,6 +99,21 @@ def main():
   page.get_by_label("Contact Phone").fill("0000000000")
   page.get_by_role("button",name="Save member").click();page.locator(".people-page").wait_for()
   assert next(m for m in call("/members").json() if m["_id"]==new["_id"])["phone"]=="0000000000"
+  pixel="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGMQKQgAIgYIBQAWTgNRo8kqfgAAAABJRU5ErkJggg=="
+  page.locator(".member-row").filter(has_text="Audit UI New Member").locator("button.text-left").click()
+  page.get_by_label("Profile photo").set_input_files({"name":"synthetic.png","mimeType":"image/png","buffer":base64.b64decode(pixel.split(",")[1])})
+  page.get_by_role("button",name="Remove photo").wait_for()
+  page.get_by_role("button",name="Save member").click();page.locator(".people-page").wait_for()
+  assert call("/members/"+new["_id"]+"/photo").headers["content-type"]=="image/jpeg"
+  call("/members/"+new["_id"]+"/photo","POST",{"photo":pixel})
+  assert next(m for m in call("/members").json() if m["_id"]==new["_id"])["photo"]=="stored"
+  assert call("/members/"+new["_id"]+"/photo").headers["content-type"]=="image/png"
+  call("/members/"+new["_id"],"PUT",{"photoForGreetings":False})
+  call("/members/"+new["_id"]+"/photo?purpose=greeting",code=404)
+  call("/members/"+new["_id"],"PUT",{"photoForGreetings":True})
+  call("/members/"+new["_id"]+"/photo?purpose=greeting")
+  call("/members/"+new["_id"],"PUT",{"photo":""})
+  call("/members/"+new["_id"]+"/photo",code=404)
   page.locator(".member-row").filter(has_text="Audit UI New Member").locator("button.text-left").click()
   page.get_by_role("button",name="Archive",exact=True).click();page.locator(".people-page").wait_for()
   page.get_by_label("Filter members").select_option("archived")
@@ -127,9 +142,12 @@ def main():
   call("/tasks/"+created["_id"],"PUT",{"status":"waiting"})
   assert next(t for t in call("/tasks").json() if t["_id"]==created["_id"])["status"]=="waiting"
   # Greetings: use only synthetic data, no actual delivery.
+  call("/members/"+data["member"]+"/photo","POST",{"photo":pixel})
   nav("Greetings",".greetings-page");audit(page,"greetings desktop",errs)
   page.get_by_role("button",name="Prepare drafts").click();page.get_by_text("Today’s drafts are ready.").wait_for(timeout=20000)
   draft=page.locator(".greeting-draft").first;draft.wait_for()
+  assert draft.get_by_role("link",name="Download photo").is_visible()
+  assert call("/greetings/today").json()[0]["hasPhoto"] is True and "photo" not in call("/greetings/today").json()[0]
   draft.get_by_label("Greeting text").fill("Edited synthetic blessing.")
   draft.get_by_role("button",name="Save edit").click();page.get_by_text("Greeting updated.",exact=True).wait_for()
   draft.get_by_role("button",name="Mark as shared").click();page.get_by_text("Recorded as shared manually.").wait_for()

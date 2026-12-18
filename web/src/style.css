@@ -564,3 +564,8 @@ html.dark .workspace :is(.text-rose-500,.text-red-500) { color: #fda4af; }
 @media (max-width: 800px) {
   .workspace-search span { display:block; position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 }
+
+.portrait-preview{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.portrait-preview img{width:112px;height:112px;object-fit:contain;background:var(--workspace-subtle);border-radius:6px;border:1px solid var(--workspace-border);}
+.celebration-thumb{width:48px;height:48px;object-fit:cover;border-radius:6px;flex:none;}
+.greeting-row:has(.celebration-thumb) .greeting-person{min-width:0;flex:1;}

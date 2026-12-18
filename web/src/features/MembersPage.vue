@@ -15,7 +15,7 @@ export default {
         </div>
         <div class="directory-filter">
           <div class="searchbar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input aria-label="Search members" type="search" v-model="search" placeholder="Search name, family, role…" class="flex-1 min-w-0 bg-transparent"/><button v-if="search" @click="search=''" aria-label="Clear search">Clear</button></div>
-          <select v-model="memberFilter" aria-label="Filter members" @change="memberFilter==='archived' && (memberView='cards')"><option value="active">Active</option><option value="all">All non-archived</option><option value="inactive">Inactive / other</option><option v-if="can('canDeleteMembers')" value="archived">Archived</option><option value="married">Married</option><option value="youth">Youth</option><option value="pastor">Pastors</option></select>
+          <select v-model="memberFilter" aria-label="Filter members" @change="memberFilter==='archived' && (memberView='cards')"><option value="active">Active</option><option value="all">All non-archived</option><option value="inactive">Inactive / other</option><option value="missingPhoto">Active without photo</option><option value="withPhoto">Active with photo</option><option v-if="can('canDeleteMembers')" value="archived">Archived</option><option value="married">Married</option><option value="youth">Youth</option><option value="pastor">Pastors</option></select>
           <select v-model="sortBy" aria-label="Sort members"><option value="name">Name A–Z</option><option value="birthday">Birthday</option><option value="wedding">Anniversary</option></select>
           <button v-if="memberView==='cards'" class="action-secondary" :aria-pressed="selectMode" @click="selectMode=!selectMode; if(!selectMode) selectedIds=[]">{{ selectMode ? 'Cancel selection' : 'Select members' }}</button>
         </div>
@@ -48,7 +48,7 @@ export default {
               </label>
 
               <span class="avatar" :style="avatarStyle(m.name)" aria-hidden="true">
-                <img v-if="m.photo" :src="photoUrl(m._id)" class="w-full h-full object-cover absolute inset-0" alt="" />
+                <img v-if="m.photo" loading="lazy" :src="photoUrl(m._id)" class="w-full h-full object-cover absolute inset-0" alt="" />
                 <span v-if="!m.photo" aria-hidden="true">{{ getInitials(m.name) }}</span>
                 <i class="dot" :class="(m.status === 'active' || (m.isActive !== false && m.status !== 'inactive')) ? 'on' : 'off'"></i>
               </span>
