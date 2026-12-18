@@ -52,6 +52,9 @@ def run():
     page.wait_for_timeout(100)
     measure=page.evaluate("()=>({document:document.documentElement.scrollWidth, viewport:innerWidth, heading:document.querySelector('main h1,main h2, main h3')?.innerText})")
     print(width,label,measure,flush=True)
+    if measure['document'] > width:
+     offenders = page.evaluate("""() => [...document.querySelectorAll('#workspace-content *')].map(e => ({tag:e.tagName, cls:String(e.className?.baseVal ?? e.className), text:(e.textContent || '').trim().slice(0,80), right:Math.round(e.getBoundingClientRect().right), clientWidth:e.clientWidth, scrollWidth:e.scrollWidth})).filter(e => e.right > innerWidth + 0.5).slice(0,15)""")
+     print('Overflow diagnostics:', offenders, flush=True)
     assert measure['document'] <= width, (width,label,measure)
     if label=='Greetings':
      assert page.get_by_role('heading', name='Today’s greeting review').is_visible()

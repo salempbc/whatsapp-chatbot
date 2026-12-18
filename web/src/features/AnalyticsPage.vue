@@ -5,8 +5,8 @@ export default {
 };
 </script>
 <template>
-    <main class="space-y-4">
-      <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+    <main class="space-y-4 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div>
           <h2 class="text-xl font-bold text-slate-900 dark:text-white">Church Analytics & Health</h2>
           <p class="text-xs text-slate-500 dark:text-slate-400">Demographic insights & database integrity score</p>
@@ -115,7 +115,7 @@ export default {
 
       <!-- Data Quality Audit Inconsistencies -->
       <div class="p-4 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
           <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">🛡️ Data Quality Audit</h3>
           <span class="text-xs text-indigo-600 dark:text-indigo-400 font-bold">{{ dataQuality?.inconsistencies?.length || 0 }} Issues</span>
         </div>
@@ -139,7 +139,7 @@ export default {
 
       <!-- Quick Duplicate Member Merger Tool -->
       <div class="p-4 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
           <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">🔀 Member Profile Merger</h3>
           <span class="text-[10px] text-slate-400">Reconcile Duplicates</span>
         </div>
@@ -147,14 +147,14 @@ export default {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           <div>
             <label class="text-[11px] font-bold text-slate-700 dark:text-slate-300">Keep Primary Record</label>
-            <select id="merge-target" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white">
+            <select id="merge-target" class="w-full min-w-0 max-w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white">
               <option value="" disabled selected>Select primary member...</option>
               <option v-for="m in members" :key="m._id" :value="m._id">{{ m.name }} ({{ m.role || 'Member' }})</option>
             </select>
           </div>
           <div>
             <label class="text-[11px] font-bold text-slate-700 dark:text-slate-300">Merge & Archive Duplicate</label>
-            <select id="merge-source" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white">
+            <select id="merge-source" class="w-full min-w-0 max-w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white">
               <option value="" disabled selected>Select duplicate to merge...</option>
               <option v-for="m in members" :key="m._id" :value="m._id">{{ m.name }} ({{ m.role || 'Member' }})</option>
             </select>
@@ -173,8 +173,8 @@ export default {
 
       <!-- System Error Logs & Audit Management Section -->
       <div class="p-4 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
             <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">🚨 System Error Log & Diagnostics</h3>
             <span v-if="errorStats.unresolved > 0" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
               {{ errorStats.unresolved }} Unresolved
@@ -183,7 +183,7 @@ export default {
               0 Errors
             </span>
           </div>
-          <div class="flex items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5 min-w-0">
             <button @click="loadErrorLogs" class="p-1.5 px-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-300">
               🔄 Refresh
             </button>
@@ -210,7 +210,7 @@ export default {
             <span class="absolute left-2.5 top-2 text-xs text-slate-400">🔍</span>
           </div>
 
-          <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+          <div class="flex flex-wrap items-center gap-1 min-w-0 max-w-full bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
             <button
               v-for="flt in [
                 { id: 'all', label: 'All' },
@@ -249,7 +249,7 @@ export default {
               : 'bg-white dark:bg-surface-2 border-rose-200/80 dark:border-rose-900/40 shadow-xs'"
           >
             <!-- Header Row -->
-            <div class="flex items-start justify-between gap-2 min-w-0">
+            <div class="flex flex-wrap items-start justify-between gap-2 min-w-0">
               <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0 flex-1">
                 <span
                   class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider flex-shrink-0"
@@ -275,7 +275,7 @@ export default {
               </div>
 
               <!-- Quick Action Pills -->
-              <div class="flex items-center gap-1.5 flex-shrink-0">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
                 <button
                   @click="copyErrorDetails(err)"
                   class="px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/80 text-indigo-600 dark:text-indigo-400 font-bold text-[10px] flex items-center gap-1 transition-all"
