@@ -1,10 +1,9 @@
 import { requirePermission } from "../middleware.js";
 import { getErrorLogs, resolveErrorLog, deleteErrorLog, clearErrorLogs } from "../../services/errorLogService.js";
 import { createRouter } from "../router.js";
-import { adminApiLimiter } from "../limiters.js";
 
 const router = createRouter();
-router.use(adminApiLimiter);
+
 
 /* ========================================================================= */
 /* --- SYSTEM ERROR LOGS & AUDIT TRAIL ------------------------------------- */
@@ -27,7 +26,7 @@ router.get("/errors", requirePermission("canViewAnalytics"), async (req, res) =>
 
 router.post("/errors/:id/resolve", requirePermission("canEditSettings"), async (req, res) => {
   try {
-    const user = req.user?.username || req.user?.first_name || "Admin";
+    const user = req.user?.name || req.user?.id || "Admin";
     const updated = await resolveErrorLog(req.params.id, user);
     if (!updated) return res.status(404).json({ error: "Error log not found" });
     res.json({ success: true, log: updated });

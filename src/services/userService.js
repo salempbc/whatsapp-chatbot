@@ -228,7 +228,8 @@ export const getAuthoritativeUser = async (id) => {
     }
   }
 
-  // Fallback when MongoDB is offline / disconnected (e.g. testing)
+  // Explicit test-only fallback; deployed instances fail closed.
+  if (!process.env.NODE_TEST_CONTEXT) return null;
   const cached = authorizedUsersCache.get(key);
   if (!cached || cached.status !== "active") {
     return null;

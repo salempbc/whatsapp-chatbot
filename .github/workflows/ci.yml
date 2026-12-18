@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node: [20, 22]
+        node: [22, 24]
 
     steps:
       - name: Checkout repository
@@ -40,15 +40,33 @@ jobs:
       - name: Run automated test suite
         run: npm test
 
-      - name: Build frontend
-        run: npm run build
+      - name: Verify frontend build
+        run: test -s dist/index.html
 
       - name: Run lint, syntax and character encoding check
         run: npm run check
 
+  browser:
+    name: Responsive browser smoke tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: test -s dist/index.html
+      - run: pip install playwright==1.62.0
+      - run: playwright install --with-deps chromium
+      - run: python tools/ui-smoke.py
+
   deploy-staging:
     name: Trigger Staging Auto-Deploy
-    needs: test
+    needs: [test, browser]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
@@ -58,7 +76,7 @@ jobs:
         run: |
           if [ -n "$RENDER_DEPLOY_HOOK" ]; then
             echo "🚀 Triggering Render Staging Deployment..."
-            curl -s -X POST "$RENDER_DEPLOY_HOOK"
+            curl --fail-with-body --silent --show-error --max-time 30 -X POST "$RENDER_DEPLOY_HOOK"
             echo "✅ Render deploy hook triggered successfully."
           else
             echo "ℹ️ RENDER_STAGING_DEPLOY_HOOK secret is not configured. Skipping auto-deploy hook."

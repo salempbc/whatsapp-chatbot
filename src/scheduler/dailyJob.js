@@ -1,5 +1,5 @@
 import Memorial from "../models/Memorial.js";
-import { getTodayKey, getTomorrowKey, getTomorrowEvents } from "../services/eventService.js";
+import { churchDate, getTodayKey, getTomorrowKey, getTomorrowEvents } from "../services/eventService.js";
 import { prepareTodayGreetings } from "../services/greetingService.js";
 import { reviewSummaryScreen } from "../bot/handlers/review.js";
 import { renderScreen } from "../bot/ui.js";
@@ -14,28 +14,13 @@ let monthlyBackupTask = null;
 
 const runMonthlyBackupJob = async () => {
   try {
-    const { createDatabaseDump } = await import("../services/backupService.js");
-    const Member = (await import("../models/Member.js")).default;
-    const adminId = process.env.ADMIN_ID;
-    if (!adminId) return;
+    // Backups are produced by the encrypted CI workflow, never attached to Telegram messages.
+    const { verifyBackupIntegrity } = await import("../services/backupService.js");
+    const health = await verifyBackupIntegrity();
+    await sendAdminMessage(health.healthy
+      ? "Encrypted local backup authenticated. A real restore rehearsal is still required."
+      : "No local encrypted backup available. Check the scheduled backup workflow.");
 
-    const dump = await createDatabaseDump();
-    const activeCount = await Member.countDocuments({ isDeleted: { $ne: true }, isActive: { $ne: false } });
-    const bot = getBotInstance();
-
-    if (bot) {
-      await bot.sendDocument(adminId, dump.filePath, {
-        caption: `🛡️ <b>Monthly Automated Backup & Health Check</b>\n\n` +
-                 `• <b>Active Members:</b> ${activeCount}\n` +
-                 `• <b>Total Records:</b> ${dump.totalRecords}\n` +
-                 `• <b>Collections:</b> ${dump.collectionsCount}\n` +
-                 `• <b>Backup Size:</b> ${(dump.sizeBytes / 1024).toFixed(1)} KB\n` +
-                 `• <b>Status:</b> ✅ Database Healthy & Consistent`,
-        parse_mode: "HTML"
-      });
-    }
-    const fs = (await import("fs")).default;
-    fs.unlink(dump.filePath, () => {});
   } catch (err) {
     console.error("❌ Monthly backup job error:", err.message);
   }
@@ -54,7 +39,7 @@ const runMorningJob = async () => {
     const adminId = process.env.ADMIN_ID;
     if (!adminId) {
       console.error("❌ Cannot run morning job: ADMIN_ID is unset.");
-      return 0;
+      throw new Error("ADMIN_ID is not configured");
     }
 
     const todayStr = getTodayKey();
@@ -82,7 +67,7 @@ const runMorningJob = async () => {
     return preparedLogs.length;
   } catch (err) {
     console.error("❌ Morning job error:", err.message);
-    return 0;
+    throw err;
   }
 };
 
@@ -115,11 +100,14 @@ const runReminderJob = async () => {
     console.log("🔔 Day-before reminder sent privately to admin");
   } catch (err) {
     console.error("❌ Reminder job error:", err.message);
+    throw err;
   }
 };
 
 export const triggerNow = async () => {
-  return await runMorningJob();
+  const result = await runWithLease("morning:" + churchDate().iso, 48 * 60 * 60 * 1000, runMorningJob);
+  if (result === null) throw Object.assign(new Error("Today’s job has already run; prepare or review greetings instead."), {status: 409});
+  return result;
 };
 
 export const stopScheduler = () => {
@@ -148,10 +136,10 @@ export const startScheduler = async () => {
   const reminder = toCron(await getSetting("reminderTime", "20:00"), "20:00");
 
   const HOUR = 60 * 60 * 1000;
-  const leased = (key, ttl, job) => () => runWithLease(key, ttl, job);
+  const leased = (key, ttl, job) => () => runWithLease(key + ":" + churchDate().iso, ttl, job).catch(err => console.error("Scheduled job failed:", key, err.message));
 
-  morningTask = cron.schedule(morning.cron, leased("morning", 12 * HOUR, runMorningJob), { timezone: "Asia/Kolkata" });
-  reminderTask = cron.schedule(reminder.cron, leased("reminder", 12 * HOUR, runReminderJob), { timezone: "Asia/Kolkata" });
+  morningTask = cron.schedule(morning.cron, leased("morning", 48 * HOUR, runMorningJob), { timezone: "Asia/Kolkata" });
+  reminderTask = cron.schedule(reminder.cron, leased("reminder", 48 * HOUR, runReminderJob), { timezone: "Asia/Kolkata" });
   // Runs on the 1st day of every month at 06:15 IST
   monthlyBackupTask = cron.schedule("15 6 1 * *", leased("monthly-backup", 24 * HOUR, runMonthlyBackupJob), { timezone: "Asia/Kolkata" });
 

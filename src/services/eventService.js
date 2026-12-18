@@ -5,41 +5,20 @@ import { getSetting } from "../models/Settings.js";
 import { enhanceTamil } from "./aiService.js";
 
 /* ================= DATE ================= */
-export const getTodayKey = () => {
-  const ist = new Date(
-    new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-  );
-
-  return `${String(ist.getMonth() + 1).padStart(2, "0")}-${String(
-    ist.getDate()
-  ).padStart(2, "0")}`;
+export const churchDate = (now = new Date()) => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(now).map(({ type, value }) => [type, value]));
+  return { year: Number(parts.year), dateKey: parts.month + "-" + parts.day, iso: parts.year + "-" + parts.month + "-" + parts.day };
 };
-
-export const getTomorrowKey = () => {
-  const ist = new Date(
-    new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-  );
-  ist.setDate(ist.getDate() + 1);
-  return `${String(ist.getMonth() + 1).padStart(2, "0")}-${String(
-    ist.getDate()
-  ).padStart(2, "0")}`;
+export const getTodayKey = () => churchDate().dateKey;
+const offsetDate = (days) => {
+  const date = new Date(churchDate().iso + "T00:00:00Z");
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(5, 10);
 };
-
-/* Returns every MM-DD key for the next `days` days (inclusive of today) */
-const getUpcomingKeys = (days = 30) => {
-  const ist = new Date(
-    new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-  );
-  const keys = new Set();
-  for (let i = 0; i < days; i++) {
-    const d = new Date(ist);
-    d.setDate(ist.getDate() + i);
-    keys.add(
-      `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
-    );
-  }
-  return keys;
-};
+export const getTomorrowKey = () => offsetDate(1);
+const getUpcomingKeys = (days = 30) => new Set(Array.from({length: days}, (_, i) => offsetDate(i)));
 
 /* ================= AGE ================= */
 const getAge = (dob) => {

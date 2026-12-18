@@ -1,211 +1,128 @@
-import fs from "fs";
-import os from "os";
-import path from "path";
-import zlib from "zlib";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import zlib from "node:zlib";
+import crypto from "node:crypto";
 import mongoose from "mongoose";
 
-/**
- * Creates a gzipped JSON archive containing full documents from all primary church collections.
- * Completely free, does not rely on mongodump binary, and works directly inside Node.js.
- */
+const MAGIC = Buffer.from("SPBCBK2\0");
+const EJSON = mongoose.mongo.BSON.EJSON;
+const excluded = name => name.startsWith("system.") || ["adminsessions", "sessions", "jobleases"].includes(name.toLowerCase());
+const safeName = name => /^[a-zA-Z0-9_-]+$/.test(name) && !["__proto__", "constructor", "prototype"].includes(name);
+const backupDir = target => path.resolve(target || process.env.BACKUP_DIR || path.join(os.tmpdir(), "spbc-encrypted-backups"));
+
+function encryptionKey(encoded = process.env.BACKUP_ENCRYPTION_KEY) {
+  const key = Buffer.from(encoded || "", "base64");
+  if (key.length !== 32) throw new Error("BACKUP_ENCRYPTION_KEY must be a base64-encoded 32-byte key");
+  return key;
+}
+
+/** Authenticated, versioned encryption. Neither records nor metadata enter the artifact in plaintext. */
+export function encodeBackup(data, encodedKey) {
+  const payload = zlib.gzipSync(Buffer.from(EJSON.stringify(data, { relaxed: false })));
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey(encodedKey), iv);
+  cipher.setAAD(MAGIC);
+  const ciphertext = Buffer.concat([cipher.update(payload), cipher.final()]);
+  return Buffer.concat([MAGIC, iv, cipher.getAuthTag(), ciphertext]);
+}
+
+export function decodeBackup(buffer, encodedKey) {
+  if (!buffer.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error("Not an encrypted SPBC backup");
+  const start = MAGIC.length;
+  if (buffer.length <= start + 28) throw new Error("Incomplete backup");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", encryptionKey(encodedKey), buffer.subarray(start, start + 12));
+  decipher.setAAD(MAGIC);
+  decipher.setAuthTag(buffer.subarray(start + 12, start + 28));
+  const compressed = Buffer.concat([decipher.update(buffer.subarray(start + 28)), decipher.final()]);
+  return EJSON.parse(zlib.gunzipSync(compressed, { maxOutputLength: 512 * 1024 * 1024 }).toString("utf8"), { relaxed: false });
+}
+
+/** A type-preserving logical export. Not a point-in-time replica-set snapshot. */
 export const createDatabaseDump = async (targetDir = null) => {
+  encryptionKey(); // fail before reading any records
   const db = mongoose.connection.db;
-  if (!db) {
-    throw new Error("MongoDB database connection is not active.");
-  }
-
-  const collections = await db.listCollections().toArray();
+  if (!db || mongoose.connection.readyState !== 1) throw new Error("MongoDB database connection is not active");
+  const collections = (await db.listCollections({ type: "collection" }).toArray())
+    .filter(col => safeName(col.name) && !excluded(col.name));
   const dumpData = {
-    metadata: {
-      exportedAt: new Date().toISOString(),
-      databaseName: db.databaseName,
-      collectionsCount: collections.length
-    },
-    collections: {}
+    metadata: { formatVersion: 2, exportedAt: new Date().toISOString(), databaseName: db.databaseName, collectionsCount: collections.length },
+    collections: {},
+    indexes: {}
   };
-
-  const SENSITIVE_COLLECTIONS = new Set(["adminsessions", "sessions"]);
-
   for (const col of collections) {
-    // Exclude system collections and sensitive session tokens
-    if (col.name.startsWith("system.") || SENSITIVE_COLLECTIONS.has(col.name.toLowerCase())) continue;
-    const records = await db.collection(col.name).find({}).toArray();
-    dumpData.collections[col.name] = records;
+    const source = db.collection(col.name);
+    dumpData.collections[col.name] = await source.find({}).toArray();
+    dumpData.indexes[col.name] = await source.listIndexes().toArray();
   }
-
-  const jsonString = JSON.stringify(dumpData, null, 2);
-  const compressed = zlib.gzipSync(Buffer.from(jsonString, "utf-8"));
-
-  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const fileName = `spbc_backup_${db.databaseName}_${timestamp}.json.gz`;
-  const outputDir = targetDir ? path.resolve(targetDir) : os.tmpdir();
-  if (!fs.existsSync(outputDir)) {
-    fs.mkdirSync(outputDir, { recursive: true });
-  }
-  const filePath = path.join(outputDir, fileName);
-
-  fs.writeFileSync(filePath, compressed);
-
-  const stats = fs.statSync(filePath);
-  return {
-    filePath,
-    fileName,
-    sizeBytes: stats.size,
-    totalRecords: Object.values(dumpData.collections).reduce((acc, curr) => acc + curr.length, 0),
-    collectionsCount: Object.keys(dumpData.collections).length
-  };
+  const fileName = `spbc_backup_${new Date().toISOString().replace(/[:.]/g, "-")}_${crypto.randomBytes(4).toString("hex")}.spbc.enc`;
+  const directory = backupDir(targetDir);
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const filePath = path.join(directory, fileName);
+  const encrypted = encodeBackup(dumpData);
+  fs.writeFileSync(filePath, encrypted, { mode: 0o600, flag: "wx" });
+  return { filePath, fileName, sizeBytes: encrypted.length, totalRecords: Object.values(dumpData.collections).reduce((n, rows) => n + rows.length, 0), collectionsCount: collections.length };
 };
 
-/**
- * Restores MongoDB collections from a gzipped or plain JSON dump archive.
- * Validates metadata, checks database connection, and restores records.
- *
- * @param {string} archivePath - Path to the .json.gz or .json backup file
- * @param {Object} options
- * @param {boolean} options.dryRun - When true (default), inspects archive without writing to database
- * @param {boolean} options.dropExisting - When true, clears existing collections before inserting
- * @returns {Promise<Object>} Statistics on restored collections and document counts
- */
+/** Legacy archives are inspection-only; live recovery accepts encrypted archives into a fresh isolated DB. */
 export const restoreDatabaseDump = async (archivePath, { dryRun = true, dropExisting = false } = {}) => {
-  if (!archivePath || typeof archivePath !== "string") {
-    throw new Error("Backup archive file path is required.");
-  }
-
+  if (typeof archivePath !== "string" || !archivePath) throw new Error("Backup archive file path is required.");
   const resolvedPath = path.resolve(archivePath);
-  if (!fs.existsSync(resolvedPath)) {
-    throw new Error(`Backup file not found at ${resolvedPath}`);
-  }
-
-  const fileBuffer = fs.readFileSync(resolvedPath);
-  let jsonString;
-  if (resolvedPath.endsWith(".gz") || (fileBuffer[0] === 0x1f && fileBuffer[1] === 0x8b)) {
-    jsonString = zlib.gunzipSync(fileBuffer).toString("utf-8");
+  if (!fs.existsSync(resolvedPath)) throw new Error(`Backup file not found at ${resolvedPath}`);
+  const buffer = fs.readFileSync(resolvedPath);
+  const encrypted = buffer.subarray(0, MAGIC.length).equals(MAGIC);
+  let dump;
+  if (encrypted) {
+    dump = decodeBackup(buffer);
   } else {
-    jsonString = fileBuffer.toString("utf-8");
+    if (!dryRun) throw new Error("Legacy unencrypted archives are inspection-only; recover with an explicit offline migration");
+    const plain = buffer[0] === 31 && buffer[1] === 139 ? zlib.gunzipSync(buffer, { maxOutputLength: 512 * 1024 * 1024 }) : buffer;
+    try { dump = JSON.parse(plain.toString("utf8")); }
+    catch (error) { throw new Error("Invalid JSON format in backup file", { cause: error }); }
   }
-
-  let dumpData;
-  try {
-    dumpData = JSON.parse(jsonString);
-  } catch (err) {
-    throw new Error(`Invalid JSON format in backup file: ${err.message}`, { cause: err });
+  if (!dump?.collections || typeof dump.collections !== "object" || Array.isArray(dump.collections)) throw new Error("Invalid backup archive structure");
+  const names = Object.keys(dump.collections);
+  const summary = { dryRun, encrypted, archivePath: resolvedPath, exportedAt: dump.metadata?.exportedAt || "unknown", sourceDatabase: dump.metadata?.databaseName || "unknown", collectionsCount: names.length, totalRecords: 0, details: {} };
+  for (const name of names) {
+    const records = dump.collections[name];
+    if (!safeName(name) || !Array.isArray(records) || records.some(record => !record || typeof record !== "object" || Array.isArray(record))) throw new Error("Invalid collection in backup archive");
+    summary.totalRecords += records.length;
+    summary.details[name] = { recordCount: records.length, status: dryRun ? "simulated" : "pending" };
   }
-
-  if (!dumpData || typeof dumpData !== "object" || !dumpData.collections) {
-    throw new Error("Invalid backup archive structure: missing 'collections' payload.");
-  }
-
-  const collections = Object.keys(dumpData.collections);
-  const summary = {
-    dryRun,
-    archivePath: resolvedPath,
-    exportedAt: dumpData.metadata?.exportedAt || "unknown",
-    sourceDatabase: dumpData.metadata?.databaseName || "unknown",
-    collectionsCount: collections.length,
-    totalRecords: 0,
-    details: {}
-  };
-
-  for (const colName of collections) {
-    const records = dumpData.collections[colName];
-    const count = Array.isArray(records) ? records.length : 0;
-    summary.totalRecords += count;
-    summary.details[colName] = { recordCount: count, status: "pending" };
-  }
-
-  if (dryRun) {
-    for (const colName of collections) {
-      summary.details[colName].status = "simulated";
-    }
-    return summary;
-  }
-
+  if (dryRun) return summary;
   const db = mongoose.connection.db;
-  if (!db || mongoose.connection.readyState !== 1) {
-    throw new Error("MongoDB database connection is not active.");
+  if (!db || mongoose.connection.readyState !== 1) throw new Error("MongoDB database connection is not active.");
+  if (dropExisting || !process.env.RESTORE_DB_NAME || db.databaseName !== process.env.RESTORE_DB_NAME || db.databaseName === summary.sourceDatabase || db.databaseName === (process.env.MONGO_DB_NAME || "whatsapp-chatbot")) {
+    throw new Error("Restore requires a distinct, explicitly selected empty RESTORE_DB_NAME; destructive restore is disabled.");
   }
-
-  const SENSITIVE_COLLECTIONS = new Set(["adminsessions", "sessions"]);
-
-  for (const colName of collections) {
-    if (colName.startsWith("system.") || SENSITIVE_COLLECTIONS.has(colName.toLowerCase())) {
-      summary.details[colName].status = "skipped_system_or_sensitive";
-      continue;
+  if ((await db.listCollections().toArray()).length) throw new Error("Restore target must be empty.");
+  for (const name of names) {
+    if (excluded(name)) { summary.details[name].status = "skipped_system_or_sensitive"; continue; }
+    const collection = await db.createCollection(name);
+    const records = dump.collections[name];
+    if (records.length) await collection.insertMany(records, { ordered: true });
+    const indexes = (dump.indexes?.[name] || []).filter(index => index.name !== "_id_");
+    for (const index of indexes) {
+      const { key, v: _version, ns: _namespace, ...options } = index;
+      const normalizedKey = Object.fromEntries(Object.entries(key).map(([field, direction]) => [field, typeof direction === "string" ? direction : Number(direction)]));
+      const normalizedOptions = EJSON.deserialize(EJSON.serialize(options), { relaxed: true });
+      await collection.createIndex(normalizedKey, normalizedOptions);
     }
-
-    const records = dumpData.collections[colName];
-    if (!Array.isArray(records) || records.length === 0) {
-      summary.details[colName].status = "empty_skipped";
-      continue;
-    }
-
-    const col = db.collection(colName);
-    if (dropExisting) {
-      await col.deleteMany({});
-    }
-
-    const parsedRecords = records.map((doc) => {
-      const copy = { ...doc };
-      if (copy._id && typeof copy._id === "string" && mongoose.Types.ObjectId.isValid(copy._id)) {
-        copy._id = new mongoose.Types.ObjectId(copy._id);
-      }
-      return copy;
-    });
-
-    try {
-      await col.insertMany(parsedRecords, { ordered: false });
-      summary.details[colName].status = "restored";
-    } catch (insertErr) {
-      summary.details[colName].status = `completed_with_notices: ${insertErr.message}`;
-    }
+    if (await collection.countDocuments() !== records.length) throw new Error("Restore record-count mismatch");
+    summary.details[name].status = "restored";
   }
-
   return summary;
 };
 
-/**
- * Automatically inspects the latest backup archive or generates and verifies a fresh dry-run test
- * to certify database recoverability.
- *
- * @param {string} [targetDir] - Directory where backup archives are stored
- * @returns {Promise<Object>} Verification certificate and health status
- */
+/** Inspect an existing artifact; do not generate backups or claim a successful restore. */
 export const verifyBackupIntegrity = async (targetDir = null) => {
-  const outputDir = targetDir ? path.resolve(targetDir) : os.tmpdir();
-
-  // Find candidate backup archives
-  let archivePath = null;
-  if (fs.existsSync(outputDir)) {
-    const files = fs.readdirSync(outputDir)
-      .filter(f => f.startsWith("spbc_backup_") && (f.endsWith(".json.gz") || f.endsWith(".json")))
-      .map(f => ({ name: f, time: fs.statSync(path.join(outputDir, f)).mtimeMs }))
-      .sort((a, b) => b.time - a.time);
-
-    if (files.length > 0) {
-      archivePath = path.join(outputDir, files[0].name);
-    }
-  }
-
-  // If no archive exists on disk yet, generate a fresh dump to verify database
-  if (!archivePath) {
-    const freshDump = await createDatabaseDump(outputDir);
-    archivePath = freshDump.filePath;
-  }
-
-  const dryRunReport = await restoreDatabaseDump(archivePath, { dryRun: true });
+  const directory = backupDir(targetDir);
+  const files = fs.existsSync(directory) ? fs.readdirSync(directory)
+    .filter(name => name.startsWith("spbc_backup_") && name.endsWith(".spbc.enc"))
+    .sort().reverse() : [];
+  if (!files.length) return { healthy: false, status: "no_local_archive", recoverable: null };
+  const archivePath = path.join(directory, files[0]);
+  const report = await restoreDatabaseDump(archivePath, { dryRun: true });
   const stats = fs.statSync(archivePath);
-
-  return {
-    healthy: true,
-    archiveName: path.basename(archivePath),
-    archiveSizeBytes: stats.size,
-    archiveSizeKb: Math.round((stats.size / 1024) * 10) / 10,
-    verifiedAt: new Date().toISOString(),
-    exportedAt: dryRunReport.exportedAt,
-    sourceDatabase: dryRunReport.sourceDatabase,
-    collectionsCount: dryRunReport.collectionsCount,
-    totalRecords: dryRunReport.totalRecords,
-    recoverable: true,
-    collectionDetails: dryRunReport.details
-  };
+  return { healthy: true, status: "archive_authenticated", archiveName: path.basename(archivePath), archiveSizeBytes: stats.size, archiveSizeKb: Math.round(stats.size / 102.4) / 10, verifiedAt: new Date().toISOString(), exportedAt: report.exportedAt, sourceDatabase: report.sourceDatabase, collectionsCount: report.collectionsCount, totalRecords: report.totalRecords, recoverable: null, collectionDetails: report.details };
 };

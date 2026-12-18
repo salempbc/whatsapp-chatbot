@@ -172,6 +172,7 @@ export const registerHome = (bot) => {
   });
 
   bot.onText(/\/start(?:\s+(.+))?/, async (msg, match) => {
+    if (msg.chat.type !== "private") return;
     const payload = match[1]?.trim();
     const userId = msg?.from?.id;
 

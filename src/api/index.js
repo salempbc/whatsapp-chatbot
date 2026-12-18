@@ -1,5 +1,4 @@
 import express from "express";
-import crypto from "crypto";
 import mongoose from "mongoose";
 import { handleWebhook, getWebhookSecret } from "../bot/index.js";
 import { verifyTelegramWebAppData, parseCookies } from "./middleware.js";
@@ -8,7 +7,8 @@ import { getDefaultPermissions } from "../services/userService.js";
 import { captureError } from "../services/errorLogService.js";
 import { createRouter } from "./router.js";
 import { validateBody, loginSchema } from "./validate.js";
-import { clientErrorLimiter, loginLimiter, authVerifyLimiter } from "./limiters.js";
+import { clientErrorLimiter, loginLimiter, authVerifyLimiter, adminApiLimiter } from "./limiters.js";
+import { safeEqual, cleanInput } from "./security.js";
 import membersRoutes from "./routes/members.js";
 import eventsRoutes from "./routes/events.js";
 import tasksRoutes from "./routes/tasks.js";
@@ -28,8 +28,7 @@ router.post("/bot-webhook", express.json({ limit: "1mb" }), (req, res) => {
   const expected = getWebhookSecret();
   const ok =
     expected.length > 0 &&
-    provided.length === expected.length &&
-    crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+    safeEqual(provided, expected);
 
   if (!ok) return res.sendStatus(401);
 
@@ -37,41 +36,33 @@ router.post("/bot-webhook", express.json({ limit: "1mb" }), (req, res) => {
   res.sendStatus(200);
 });
 
-router.use(express.json({ limit: "15mb" }));
-router.use(express.urlencoded({ extended: true, limit: "15mb" }));
+const standardBody = express.json({ limit: "256kb" });
+const uploadBody = express.json({ limit: "10mb" });
+const telemetryBody = express.json({ limit: "16kb" });
+router.use((req, res, next) => {
+  const parser = req.path === "/client-error" ? telemetryBody
+    : /^(\/members\/[^/]+\/photo|\/tasks\/[^/]+\/attachments|\/members\/import)$/.test(req.path) ? uploadBody
+    : standardBody;
+  parser(req, res, next);
+});
+router.use(express.urlencoded({ extended: false, limit: "256kb", parameterLimit: 200 }));
+router.use((req, res, next) => {
+  try {
+    cleanInput(req.body);
+    cleanInput(req.query);
+    next();
+  } catch (error) { next(error); }
+});
+router.use((req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 
 /* 1. PUBLIC HEALTH & TELEMETRY */
 router.get("/ping", (req, res) => res.status(200).send("pong"));
 
-router.get("/diagnostics", async (req, res) => {
-  const start = Date.now();
-  let dbStatus = "connected";
-  let dbLatency = 0;
-  try {
-    if (mongoose.connection.readyState === 1) {
-      await mongoose.connection.db.admin().ping();
-      dbLatency = Date.now() - start;
-    } else {
-      dbStatus = "disconnected";
-    }
-  } catch (e) {
-    dbStatus = "error: " + e.message;
-  }
-
-  const mem = process.memoryUsage();
-  res.json({
-    status: dbStatus === "connected" ? "healthy" : "degraded",
-    uptimeSeconds: Math.floor(process.uptime()),
-    database: { status: dbStatus, latencyMs: dbLatency },
-    memory: {
-      rssMb: Math.round(mem.rss / 1024 / 1024),
-      heapUsedMb: Math.round(mem.heapUsed / 1024 / 1024),
-      heapTotalMb: Math.round(mem.heapTotal / 1024 / 1024)
-    },
-    nodeVersion: process.version,
-    platform: process.platform,
-    timestamp: new Date().toISOString()
-  });
+router.get("/diagnostics", (req, res) => {
+  res.json({ status: mongoose.connection.readyState === 1 ? "healthy" : "degraded" });
 });
 
 /* Client-side telemetry & error reporting endpoint (Accessible without auth to report frontend crashes) */
@@ -143,8 +134,7 @@ router.post("/auth/login", loginLimiter, validateBody(loginSchema), async (req, 
   const envSecret = String(process.env.ADMIN_SECRET).trim();
 
   if (
-    cleanSecret.length !== envSecret.length ||
-    !crypto.timingSafeEqual(Buffer.from(cleanSecret), Buffer.from(envSecret))
+    !safeEqual(cleanSecret, envSecret)
   ) {
     return res.status(401).json({ error: "Invalid administrator credentials" });
   }
@@ -158,7 +148,7 @@ router.post("/auth/login", loginLimiter, validateBody(loginSchema), async (req, 
 
   res.cookie("spbc_session", session.sessionId, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV !== "development" && !process.env.NODE_TEST_CONTEXT,
     sameSite: "lax",
     maxAge: 12 * 3600 * 1000,
     path: "/"
@@ -196,10 +186,11 @@ router.post("/auth/logout", async (req, res) => {
 
 /* Auth verification ping / login fallback for WebApp sessions (Supports GET & POST) */
 router.all("/auth/verify", authVerifyLimiter, async (req, res, _next) => {
+  if (!["GET", "POST"].includes(req.method)) return res.status(405).json({ error: "Method not allowed" });
   // If request contains credentials (secret), delegate to login logic
   const candidateSecret = req.body?.secret || (req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7).trim() : null);
-  if (candidateSecret && process.env.ADMIN_SECRET && candidateSecret.length === process.env.ADMIN_SECRET.length) {
-    if (crypto.timingSafeEqual(Buffer.from(candidateSecret), Buffer.from(process.env.ADMIN_SECRET))) {
+  if (req.method === "POST" && process.env.ADMIN_SECRET?.length >= 8 && typeof candidateSecret === "string") {
+    if (safeEqual(candidateSecret, process.env.ADMIN_SECRET)) {
       const session = await createSession({
         userId: process.env.ADMIN_ID || "admin",
         role: "superadmin",
@@ -209,7 +200,7 @@ router.all("/auth/verify", authVerifyLimiter, async (req, res, _next) => {
 
       res.cookie("spbc_session", session.sessionId, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: process.env.NODE_ENV !== "development" && !process.env.NODE_TEST_CONTEXT,
         sameSite: "lax",
         maxAge: 12 * 3600 * 1000,
         path: "/"
@@ -238,7 +229,7 @@ router.all("/auth/verify", authVerifyLimiter, async (req, res, _next) => {
         sessionCsrf = session.csrfToken;
         res.cookie("spbc_session", session.sessionId, {
           httpOnly: true,
-          secure: process.env.NODE_ENV === "production",
+          secure: process.env.NODE_ENV !== "development" && !process.env.NODE_TEST_CONTEXT,
           sameSite: "lax",
           maxAge: 12 * 3600 * 1000,
           path: "/"
@@ -256,7 +247,9 @@ router.all("/auth/verify", authVerifyLimiter, async (req, res, _next) => {
 
 
 /* 2. PROTECTED ADMIN ROUTES */
-router.use(verifyTelegramWebAppData);
+router.use((req, res, next) => Promise.resolve(verifyTelegramWebAppData(req, res, next)).catch(next));
+router.use(adminApiLimiter);
+router.get("/me", (req, res) => res.json({ user: req.user }));
 
 router.use(membersRoutes);
 router.use(eventsRoutes);
@@ -268,10 +261,15 @@ router.use(greetingsRoutes);
 router.use(usersRoutes);
 router.use(errorsRoutes);
 
+router.use((req, res) => res.status(404).json({ error: "API endpoint not found", code: "NOT_FOUND" }));
+
 /* Catch-all error handler */
 router.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
 
+  if (err?.type === "entity.too.large") return res.status(413).json({ error: "Payload too large", code: "PAYLOAD_TOO_LARGE" });
+  if (err?.type === "entity.parse.failed") return res.status(400).json({ error: "Malformed JSON", code: "INVALID_JSON" });
+  if (err?.status === 400 || err?.status === 503) return res.status(err.status).json({ error: err.status === 503 ? "Service unavailable" : err.message });
   if (err?.name === "ValidationError") {
     return res.status(400).json({ error: err.message });
   }

@@ -33,14 +33,15 @@ export const releaseLease = async (key, holder = INSTANCE_ID) => {
  * tick moments later cannot re-run the job.
  */
 export const runWithLease = async (key, ttlMs, fn) => {
-  if (!(await acquireLease(key, ttlMs))) {
+  const holder = crypto.randomUUID();
+  if (!(await acquireLease(key, ttlMs, holder))) {
     console.log(`⏭️ Job "${key}" skipped: lease held by another instance.`);
     return null;
   }
   try {
     return await fn();
   } catch (err) {
-    await releaseLease(key);
+    await releaseLease(key, holder);
     throw err;
   }
 };

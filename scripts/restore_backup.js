@@ -8,15 +8,15 @@ import { restoreDatabaseDump } from "../src/services/backupService.js";
  * Usage:
  *   node scripts/restore_backup.js <archive-path>           # Dry run (inspect only)
  *   node scripts/restore_backup.js <archive-path> --confirm  # Live restoration
- *   node scripts/restore_backup.js <archive-path> --confirm --drop # Drop existing collections first
+ *   Live recovery requires RESTORE_DB_NAME pointing to an empty isolated database.
  */
 const main = async () => {
   const args = process.argv.slice(2);
   const archivePath = args.find((a) => !a.startsWith("--"));
 
   if (!archivePath) {
-    console.error("❌ Error: Path to backup file (.json.gz or .json) is required.");
-    console.error("   Usage: node scripts/restore_backup.js <archive-path> [--confirm] [--drop]\n");
+    console.error("❌ Error: Path to backup file (.spbc.enc) is required.");
+    console.error("   Usage: node scripts/restore_backup.js <archive-path> [--confirm]\n");
     process.exit(1);
   }
 
@@ -29,7 +29,7 @@ const main = async () => {
   console.log("--------------------------------------------------");
   console.log(`📦 Target Archive: ${archivePath}`);
   console.log(`⚙️  Execution Mode: ${isDryRun ? "DRY-RUN (Inspection Only)" : "LIVE RESTORATION"}`);
-  console.log(`🗑️  Drop Existing: ${isDrop ? "YES (Destructive)" : "NO (Append/Merge)"}`);
+  console.log(`🗑️  Drop Existing: ${isDrop ? "YES (Destructive)" : "NO (Empty recovery database only)"}`);
   console.log("--------------------------------------------------");
 
   if (isDryRun) {
@@ -56,14 +56,14 @@ const main = async () => {
 
   // Live Restoration requires MONGO_URI
   const mongoUri = process.env.MONGO_URI;
-  if (!mongoUri) {
-    console.error("❌ MONGO_URI environment variable is required to restore database.");
+  if (!mongoUri || !process.env.RESTORE_DB_NAME || isDrop) {
+    console.error("❌ MONGO_URI and a distinct RESTORE_DB_NAME are required; --drop is disabled.");
     process.exit(1);
   }
 
   try {
     console.log("🔌 Connecting to MongoDB...");
-    await mongoose.connect(mongoUri);
+    await mongoose.connect(mongoUri, { dbName: process.env.RESTORE_DB_NAME });
     console.log("🚀 Executing restoration into database...");
 
     const result = await restoreDatabaseDump(archivePath, { dryRun: false, dropExisting: isDrop });

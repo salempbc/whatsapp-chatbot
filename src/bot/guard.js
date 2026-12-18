@@ -1,4 +1,4 @@
-import { isAuthorizedUser, getCachedUserRole, hasUserPermission } from "../services/userService.js";
+import { isAuthorizedUser, getAuthoritativeUser, hasUserPermission } from "../services/userService.js";
 
 /**
  * Checks if a Telegram user ID is authorized as an administrator or staff.
@@ -43,29 +43,36 @@ export const isSuperAdmin = (id) => {
 /**
  * Higher-order function to protect Telegram bot handlers with admin-level authorization.
  */
+const commandPermissions = {
+  backup: "canExportData", find: "canManageMembers", review: "canSendGreetings",
+  events: "canManageEvents", addevent: "canManageEvents", tasks: "canManageTasks", addtask: "canManageTasks",
+  stats: "canViewAnalytics", dataquality: "canViewAnalytics", users: "canManageUsers", invite: "canManageUsers",
+  addverse: "canManageTemplates", delverse: "canManageTemplates", listverses: "canSendGreetings",
+  bible: "canSendGreetings", genwish: "canSendGreetings", addmemorial: "canManageMembers",
+  listmemorials: "canManageMembers", delmemorial: "canDeleteMembers", bulletin: "canManageEvents"
+};
 export const adminOnly = (fn) => (msg, ...rest) => {
+  if (msg?.chat?.type && msg.chat.type !== "private") return;
   const userId = msg?.from?.id;
-  if (!isAdmin(userId)) {
-    console.warn(`⚠️ [SECURITY] Denied unauthorized interaction from user ID: ${userId || "unknown"}`);
-    return;
-  }
-  try {
-    const res = fn(msg, ...rest);
-    if (res && typeof res.catch === "function") {
-      return res.catch((err) => {
-        console.error(`❌ Bot command error [User ${userId}]:`, err?.message || err);
-      });
-    }
-    return res;
-  } catch (err) {
-    console.error(`❌ Bot command error [User ${userId}]:`, err?.message || err);
-  }
+  const invoke = () => {
+    try {
+      const result = fn(msg, ...rest);
+      return result?.catch ? result.catch(err => console.error("Bot command failed:", err.message)) : result;
+    } catch (err) { console.error("Bot command failed:", err.message); }
+  };
+  if (isSuperAdmin(userId)) return invoke();
+  if (!isAdmin(userId)) return;
+  const command = msg?.text?.match(/^\/(\w+)/)?.[1];
+  return getAuthoritativeUser(userId).then(user => {
+    if (user && (!commandPermissions[command] || user.permissions?.[commandPermissions[command]] === true)) return invoke();
+  }).catch(err => console.error("Bot authorization failed:", err.message));
 };
 
 /**
  * Protects handlers that can only be performed by the primary super administrator.
  */
 export const superAdminOnly = (fn) => (msg, ...rest) => {
+  if (msg?.chat?.type && msg.chat.type !== "private") return;
   const userId = msg?.from?.id;
   if (!isSuperAdmin(userId)) {
     console.warn(`⚠️ [SECURITY] Denied non-superadmin interaction from user ID: ${userId || "unknown"}`);

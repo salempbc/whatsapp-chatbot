@@ -1,10 +1,13 @@
-name: Weekly Database Backup to Private Artifacts
+name: Weekly Encrypted Database Backup
 
 on:
   schedule:
     # Run every Sunday at 00:00 UTC (05:30 IST)
     - cron: '0 0 * * 0'
   workflow_dispatch: # Allows manual trigger from GitHub Actions UI
+
+permissions:
+  contents: read
 
 jobs:
   backup:
@@ -18,15 +21,17 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
-      - name: Generate Gzipped Database Dump
+      - name: Generate Authenticated Encrypted Database Dump
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}
+          MONGO_DB_NAME: ${{ vars.MONGO_DB_NAME }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
         run: |
           if [ -z "$MONGO_URI" ]; then
             echo "❌ MONGO_URI secret is not configured in GitHub repository settings."
@@ -40,5 +45,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: spbc-database-backup-${{ env.BACKUP_DATE }}
-          path: backups/*.json.gz
+          path: backups/*.spbc.enc
           retention-days: 30
+          if-no-files-found: error

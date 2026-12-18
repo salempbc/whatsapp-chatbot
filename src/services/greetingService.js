@@ -1,15 +1,29 @@
 import Member from "../models/Member.js";
 import GreetingLog, { GREETING_STATUS } from "../models/GreetingLog.js";
-import { getTodayKey, getTomorrowKey, getTodayEvents, generateTemplateMessage } from "./eventService.js";
+import { churchDate, getTodayEvents, generateTemplateMessage } from "./eventService.js";
 import { getCanonicalVerse, formatGreetingCard } from "./aiService.js";
 
 /**
  * Prepares and generates greeting records for today's celebrants idempotently.
  * Never broadcasts to groups. Persists state in GreetingLog.
  */
+export const listTodayGreetings = () => GreetingLog.find(churchDateQuery()).sort({ memberName: 1 });
+const churchDateQuery = () => { const {dateKey, year} = churchDate(); return { dateKey, year }; };
+const createOnce = async (payload) => {
+  try { return await GreetingLog.create(payload); }
+  catch (err) {
+    if (err.code !== 11000) throw err;
+    return GreetingLog.findOne({dateKey: payload.dateKey, year: payload.year, memberId: payload.memberId, type: payload.type});
+  }
+};
+const assertEditable = log => {
+  if (!log) throw Object.assign(new Error("Greeting not found"), {status: 404});
+  if ([GREETING_STATUS.SKIPPED, GREETING_STATUS.MARKED_AS_SHARED].includes(log.status)) {
+    throw Object.assign(new Error("Greeting is already finalized"), {status: 409});
+  }
+};
 export const prepareTodayGreetings = async () => {
-  const dateKey = getTodayKey();
-  const year = new Date().getFullYear();
+  const { dateKey, year } = churchDate();
   const { birthdays, weddings } = await getTodayEvents();
 
   const prepared = [];
@@ -34,7 +48,7 @@ export const prepareTodayGreetings = async () => {
         templateText: templateMsg
       });
 
-      log = await GreetingLog.create({
+      log = await createOnce({
         dateKey,
         year,
         type: "birthday",
@@ -74,7 +88,7 @@ export const prepareTodayGreetings = async () => {
         templateText: templateMsg
       });
 
-      log = await GreetingLog.create({
+      log = await createOnce({
         dateKey,
         year,
         type: "wedding",
@@ -102,7 +116,7 @@ export const prepareTodayGreetings = async () => {
  */
 export const regenerateGreeting = async (logId, { style, verseReference, verseText } = {}) => {
   const log = await GreetingLog.findById(logId);
-  if (!log) throw new Error("Greeting record not found");
+  assertEditable(log);
 
   const member = await Member.findById(log.memberId);
   const targetStyle = style || log.style || "pastoral";
@@ -140,8 +154,8 @@ export const regenerateGreeting = async (logId, { style, verseReference, verseTe
  */
 export const markGreetingAsShared = async (logId) => {
   const log = await GreetingLog.findById(logId);
-  if (!log) throw new Error("Greeting not found");
-
+  if (log?.status === GREETING_STATUS.MARKED_AS_SHARED) return log;
+  assertEditable(log);
   log.status = GREETING_STATUS.MARKED_AS_SHARED;
   log.sharedAt = new Date();
   await log.save();
@@ -153,8 +167,8 @@ export const markGreetingAsShared = async (logId) => {
  */
 export const skipGreeting = async (logId) => {
   const log = await GreetingLog.findById(logId);
-  if (!log) throw new Error("Greeting not found");
-
+  if (log?.status === GREETING_STATUS.SKIPPED) return log;
+  assertEditable(log);
   log.status = GREETING_STATUS.SKIPPED;
   await log.save();
   return log;
@@ -165,8 +179,7 @@ export const skipGreeting = async (logId) => {
  */
 export const updateGreetingText = async (logId, newText) => {
   const log = await GreetingLog.findById(logId);
-  if (!log) throw new Error("Greeting not found");
-
+  assertEditable(log);
   log.text = newText;
   log.status = GREETING_STATUS.EDITED;
   await log.save();

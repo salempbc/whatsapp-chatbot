@@ -22,7 +22,7 @@ npm run check
 |---|---|---|
 | **API & Conversion** | `tests/api.test.js` | Cron string conversion from HH:MM, accusative Tamil name grammatical suffixes. |
 | **Event Service Engine** | `tests/eventService.test.js` | MM-DD date key generators, age calculation logic across month/day boundaries, template conditional rendering (`{if age >= 60}`). |
-| **Security & Authentication** | `tests/security.test.js` | Fail-closed `isAdmin` checks when `ADMIN_ID` is missing/empty/whitespace, numeric/string ID validation, `adminOnly` wrapper protection, Telegram WebApp `initData` HMAC-SHA256 signature verification, 24-hour expiration check, unauthorized user rejection, and `ADMIN_SECRET` bearer token validation. |
+| **Security & Authentication** | `tests/security.test.js` | Fail-closed `isAdmin` checks when `ADMIN_ID` is missing/empty/whitespace, numeric/string ID validation, `adminOnly` wrapper protection, Telegram WebApp `initData` HMAC-SHA256 signature verification, 15-minute freshness check, unauthorized user rejection, and test-only `ADMIN_SECRET` bearer token validation. |
 | **AI Greeting & Scripture** | `tests/greeting.test.js` | Curated Scripture reference resolution without hallucinations, offline pastoral Tamil fallback generation, WhatsApp greeting card formatting, greeting state machine transitions, and Tamil Unicode normalization. |
 | **Scheduler & Data Safety** | `tests/scheduler_and_data.test.js` | Leap year February 29 recognition on February 28 in non-leap years, invariant verification that `dailyJob.js` never sends to group `CHAT_ID`, CSV injection formula neutralization, and UTF-8 BOM preservation in exports. |
 

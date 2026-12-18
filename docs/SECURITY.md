@@ -36,6 +36,6 @@
 | Missing `ADMIN_ID` environment variable allows takeover | Critical | Fail-closed check in `src/bot/guard.js` | `tests/security.test.js` |
 | Group chat broadcast spam from morning scheduler | High | Eliminated group broadcast; output sent solely to `ADMIN_ID` | `tests/scheduler_and_data.test.js` |
 | Forged WebApp initData query string | High | HMAC-SHA256 verification using bot token | `tests/security.test.js` |
-| Replay attacks using intercepted initData tokens | Medium | 24-hour expiration window validation | `tests/security.test.js` |
+| Replay attacks using intercepted initData tokens | Medium | 15-minute freshness window validation | `tests/security.test.js` |
 | Formula injection in CSV member exports | Medium | Single-quote formula neutralization | `tests/scheduler_and_data.test.js` |
 | DoS via rapid API requests | Medium | Express rate limiter (300 requests / 5 minutes) | Verified in `src/app.js` |

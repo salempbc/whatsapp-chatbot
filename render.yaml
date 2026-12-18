@@ -13,10 +13,12 @@ services:
     region: oregon
     buildCommand: npm ci
     startCommand: npm start
-    healthCheckPath: /ping
+    healthCheckPath: /readyz
     envVars:
       - key: NODE_ENV
-        value: staging
+        value: production
+      - key: NODE_VERSION
+        value: "24.24.0"
       - key: PORT
         value: "3000"
       - key: MONGO_DB_NAME
