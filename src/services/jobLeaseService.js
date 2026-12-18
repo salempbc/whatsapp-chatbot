@@ -45,3 +45,38 @@ export const runWithLease = async (key, ttlMs, fn) => {
     throw err;
   }
 };
+
+
+// A short running lease recovers from interrupted processes. Completion is
+// recorded separately and retained across deploys. Failed sends back off.
+export const runScheduledOnce = async (key, fn, { now = () => new Date() } = {}) => {
+  const holder = crypto.randomUUID();
+  const startedAt = now();
+  try {
+    const doc = await JobLease.findOneAndUpdate(
+      { key, expiresAt: { $lte: startedAt } },
+      { $set: { holder, startedAt, expiresAt: new Date(startedAt.getTime() + 20 * 60_000) },
+        $unset: { completedAt: "", failedAt: "" } },
+      { upsert: true, new: true }
+    );
+    if (doc?.holder !== holder) return null;
+  } catch (err) {
+    if (err?.code === 11000) return null;
+    throw err;
+  }
+  try {
+    const result = await fn();
+    const completedAt = now();
+    await JobLease.updateOne({ key, holder }, {
+      $set: { completedAt, expiresAt: new Date(completedAt.getTime() + 48 * 60 * 60_000) },
+      $unset: { failedAt: "" }
+    });
+    return result;
+  } catch (error) {
+    const failedAt = now();
+    await JobLease.updateOne({ key, holder }, {
+      $set: { failedAt, expiresAt: new Date(failedAt.getTime() + 5 * 60_000) }
+    }).catch(() => {});
+    throw error;
+  }
+};

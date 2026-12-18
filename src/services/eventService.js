@@ -12,13 +12,13 @@ export const churchDate = (now = new Date()) => {
   return { year: Number(parts.year), dateKey: parts.month + "-" + parts.day, iso: parts.year + "-" + parts.month + "-" + parts.day };
 };
 export const getTodayKey = () => churchDate().dateKey;
-const offsetDate = (days) => {
-  const date = new Date(churchDate().iso + "T00:00:00Z");
+const offsetDate = (days, now = new Date()) => {
+  const date = new Date(churchDate(now).iso + "T00:00:00Z");
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(5, 10);
 };
 export const getTomorrowKey = () => offsetDate(1);
-const getUpcomingKeys = (days = 30) => new Set(Array.from({length: days}, (_, i) => offsetDate(i)));
+const getUpcomingKeys = (days = 30, now = new Date()) => new Set(Array.from({length: days}, (_, i) => offsetDate(i, now)));
 
 /* ================= AGE ================= */
 const getAge = (dob) => {
@@ -128,16 +128,17 @@ export const getTodayEvents = async () => {
 };
 
 /* ================= UPCOMING ================= */
-export const getUpcomingEvents = async (days = 30) => {
-  const keys = getUpcomingKeys(days);
-  const todayKey = getTodayKey();
+export const getUpcomingEvents = async (days = 30, { projection, now = new Date() } = {}) => {
+  const keys = getUpcomingKeys(days, now);
+  const todayKey = churchDate(now).dateKey;
   const keysArray = Array.from(keys);
 
-  const members = await Member.find({ 
-    isDeleted: { $ne: true }, 
+  const query = Member.find({
+    isDeleted: { $ne: true },
     isActive: { $ne: false },
     $or: [{ birthday: { $in: keysArray } }, { wedding: { $in: keysArray } }]
   });
+  const members = projection ? await query.select(projection).lean() : await query;
 
   const birthdays = [];
   const weddings = [];

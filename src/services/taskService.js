@@ -156,7 +156,7 @@ export const getTaskStats = async () => {
     .toISOString()
     .slice(0, 10);
 
-  const tasks = await Task.find({}).lean();
+  const tasks = await Task.find({}).select("status completed dueDate estimatedTime").lean();
 
   const total = tasks.length;
   let completed = 0;

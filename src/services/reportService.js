@@ -2,17 +2,18 @@ import Member from "../models/Member.js";
 import ChurchEvent from "../models/ChurchEvent.js";
 import Task from "../models/Task.js";
 import GreetingLog from "../models/GreetingLog.js";
+import { churchDate } from "./eventService.js";
 
 /**
  * 📊 ADVANCED REPORTING & ANALYTICS SERVICE
  */
 export const getChurchStatistics = async () => {
-  const allMembers = await Member.find().lean();
+  const allMembers = await Member.find().select("name status isDeleted isActive gender isMarried isChild familyName role ministry dob").lean();
   const totalRecords = allMembers.length;
   const activeMembers = allMembers.filter(m => m.status === "active" && !m.isDeleted);
   const inactiveMembers = allMembers.filter(m => m.status === "inactive" && !m.isDeleted);
   const transferredMembers = allMembers.filter(m => m.status === "transferred" && !m.isDeleted);
-  const deceasedMembers = allMembers.filter(m => m.status === "deceased");
+  const deceasedMembers = allMembers.filter(m => m.status === "deceased" && !m.isDeleted);
   const archivedMembers = allMembers.filter(m => m.status === "archived" || m.isDeleted);
 
   // Demographic breakdowns
@@ -25,14 +26,14 @@ export const getChurchStatistics = async () => {
   const familyNames = new Set(activeMembers.map(m => m.familyName?.trim()).filter(Boolean));
 
   // Role distribution
-  const roles = {};
+  const roles = Object.create(null);
   for (const m of activeMembers) {
     const r = m.role || "Member";
     roles[r] = (roles[r] || 0) + 1;
   }
 
   // Ministries
-  const ministries = {};
+  const ministries = Object.create(null);
   for (const m of activeMembers) {
     if (m.ministry) {
       ministries[m.ministry] = (ministries[m.ministry] || 0) + 1;
@@ -40,23 +41,28 @@ export const getChurchStatistics = async () => {
   }
 
   // Tasks analytics
-  const allTasks = await Task.find().lean();
+  const allTasks = await Task.find().select("status completed dueDate").lean();
   const openTasks = allTasks.filter(t => ["todo", "in_progress", "waiting"].includes(t.status));
   const completedTasks = allTasks.filter(t => t.status === "completed");
   const cancelledTasks = allTasks.filter(t => t.status === "cancelled");
 
-  const todayStr = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }))
-    .toISOString()
-    .slice(0, 10);
+  const todayStr = churchDate().iso;
+  const ageGroups = { "Under 18": 0, "18–35": 0, "36–59": 0, "60+": 0, "Unknown": 0 };
+  for (const member of activeMembers) {
+    const dob = member.dob;
+    if (typeof dob !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dob) || !Number.isFinite(Date.parse(dob)) || new Date(dob).toISOString().slice(0,10)!==dob || dob>todayStr) { ageGroups.Unknown++; continue; }
+    const age=Number(todayStr.slice(0,4))-Number(dob.slice(0,4))-(todayStr.slice(5)<dob.slice(5)?1:0);
+    ageGroups[age<18?"Under 18":age<=35?"18–35":age<=59?"36–59":"60+"]++;
+  }
   const overdueTasks = openTasks.filter(t => t.dueDate && t.dueDate < todayStr);
 
   // Events analytics
-  const allEvents = await ChurchEvent.find().lean();
-  const upcomingEvents = allEvents.filter(e => e.status !== "cancelled" && e.startDate >= todayStr);
+  const allEvents = await ChurchEvent.find().select("startDate status").lean();
+  const upcomingEvents = allEvents.filter(e => ["scheduled","draft"].includes(e.status) && e.startDate >= todayStr);
 
   // Greetings analytics
-  const currentYear = new Date().getFullYear();
-  const greetings = await GreetingLog.find({ year: currentYear }).lean();
+  const currentYear = churchDate().year;
+  const greetings = await GreetingLog.find({ year: currentYear }).select("status").lean();
   const greetingsShared = greetings.filter(g => g.status === "MARKED_AS_SHARED").length;
   const greetingsEdited = greetings.filter(g => g.status === "EDITED").length;
   const greetingsSkipped = greetings.filter(g => g.status === "SKIPPED").length;
@@ -73,7 +79,8 @@ export const getChurchStatistics = async () => {
     marriedCount,
     childrenCount,
     roles,
-    ministries
+    ministries,
+    ageGroups
   };
 
   return {
@@ -104,7 +111,7 @@ export const getChurchStatistics = async () => {
  * 🛡️ DATA QUALITY AUDIT REPORT
  */
 export const getDataQualityReport = async () => {
-  const members = await Member.find({ isDeleted: { $ne: true } }).lean();
+  const members = await Member.find({ isDeleted: { $ne: true } }).select("name dob weddingDate isMarried spouseName spouseGender gender").lean();
   const issues = [];
 
   for (const m of members) {
@@ -134,10 +141,11 @@ export const getDataQualityReport = async () => {
     issue: i.issue
   }));
 
+  const affectedRecords = new Set(issues.map(issue=>String(issue.id))).size;
   return {
-    totalChecked: members.length,
+    totalChecked: members.length, affectedRecords,
     issuesFound: issues.length,
-    healthScore: members.length > 0 ? Math.max(0, Math.round(((members.length - issues.length) / members.length) * 100)) : 100,
+    healthScore: members.length > 0 ? Math.max(0, Math.round(((members.length - affectedRecords) / members.length) * 100)) : null,
     issues,
     inconsistencies // WebApp compatibility alias
   };

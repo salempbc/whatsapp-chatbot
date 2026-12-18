@@ -30,12 +30,13 @@ The application is architected as a single-runtime Node.js service requiring min
 
 ## 3. Uptime & Free-Tier Wakeup (cron-job.org)
 
-If deployed on Render's free tier, the container may sleep after 15 minutes of inactivity. To ensure the bot remains responsive and the morning 06:00 IST job executes reliably:
+Render free web services can spin down, restart, exhaust their monthly free instance hours or experience upstream edge challenges. Free hosting has no production uptime guarantee. See [Render Free Instances](https://render.com/docs/free). An external monitor is not an uptime contract.
 
-1. Create a free account on [cron-job.org](https://cron-job.org).
-2. Add an HTTP GET job targeting: `https://<your-render-app>.onrender.com/ping`
-3. Configure frequency: Every 10 minutes.
-4. The `/ping` endpoint responds in < 2ms without initiating database queries, maintaining process readiness without database overhead.
+- Monitor the public `/ping` endpoint; it is intentionally lightweight and performs no database writes.
+- Use `/readyz` to diagnose application readiness. A Cloudflare challenge or hosting-edge 403 may occur before any request reaches the process. Do not disable application authentication or attempt to circumvent edge protections.
+- Morning greeting review and day-before reminders run at the configured local time (Asia/Kolkata), and the process checks for missed jobs on startup and at two-minute intervals while running. Claims and completion are recorded in MongoDB. Failed jobs are eligible to retry after five minutes; interrupted claims expire after twenty minutes. Previous calendar days are not replayed automatically.
+- The dashboard and Settings display the current day's scheduler state. The scheduler only sends private admin notifications; greeting sharing remains manual. A crash after Telegram accepts a message but before MongoDB records completion can still produce a duplicate notification.
+- For dependable continuous operation without a new hosting subscription, migrate to an existing always-on server with reliable power, networking, HTTPS, monitoring and backups. Only one production bot instance should consume Telegram updates at a time. Do not run a second conflicting worker or change production hosting until the migration is planned and authorized.
 
 ---
 

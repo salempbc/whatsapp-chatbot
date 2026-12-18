@@ -1,5 +1,7 @@
 <script>
+import ScheduleStatus from "../components/ScheduleStatus.vue";
 export default {
+  components:{ScheduleStatus},
   props: { context: { type: Object, required: true } },
   setup(props) { return props.context; }
 };
@@ -8,6 +10,7 @@ export default {
     <main class="feature-page settings-page">
       <header class="page-heading"><div><h1>Settings</h1><p>Preferences, access, integrations and recovery</p></div><button v-if="can('canEditSettings')" class="action-primary" @click="saveSettings" :disabled="saving">{{ saving ? 'Saving…' : 'Save preferences' }}</button></header>
       <nav class="settings-index" aria-label="Settings sections"><a v-if="can('canEditSettings')" href="#automation-settings">Automation</a><a v-if="can('canEditSettings')" href="#integration-settings">Integrations</a><a v-if="can('canEditSettings')" href="#data-settings">Data and backups</a><a v-if="can('canManageUsers')" href="#access-settings">User access</a></nav>
+      <section v-if="can('canEditSettings')" class="sheet dashboard-panel"><div class="sheet-heading"><div><h2>Scheduled jobs today</h2><p class="muted">Recovery and completion status</p></div><button class="action-secondary" @click="loadData">Refresh</button></div><ScheduleStatus :value="schedulerStatus"/></section>
       <!-- Feature Automation Toggles -->
       <section id="automation-settings" v-if="can('canEditSettings')" class="p-4 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm">
         <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Automations</h3>
@@ -47,12 +50,12 @@ export default {
         <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Daily Schedule (IST)</h3>
         <div class="flex items-center justify-between py-1">
           <span class="text-sm font-semibold text-slate-800 dark:text-slate-200">Morning greeting schedule</span>
-          <input type="time" v-model="settings.sendTime" class="w-32 py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 font-bold text-center focus:outline-none"  />
+          <input aria-label="Morning greeting schedule" type="time" v-model="settings.sendTime" class="w-32 py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 font-bold text-center focus:outline-none"  />
         </div>
         <div class="border-t border-slate-200 dark:border-slate-800"></div>
         <div class="flex items-center justify-between py-1">
           <span class="text-sm font-semibold text-slate-800 dark:text-slate-200">Evening administrator reminder</span>
-          <input type="time" v-model="settings.reminderTime" class="w-32 py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 font-bold text-center focus:outline-none"  />
+          <input aria-label="Evening administrator reminder" type="time" v-model="settings.reminderTime" class="w-32 py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 font-bold text-center focus:outline-none"  />
         </div>
       </section>
 

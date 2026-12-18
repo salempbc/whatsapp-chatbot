@@ -1,12 +1,15 @@
 import { requirePermission } from "../middleware.js";
 import { getSetting, setSetting } from "../../models/Settings.js";
-import { restartScheduler } from "../../scheduler/dailyJob.js";
+import { restartScheduler, getSchedulerStatus } from "../../scheduler/dailyJob.js";
 import { verifyBackupIntegrity } from "../../services/backupService.js";
 import { sendAdminMessage } from "../../bot/index.js";
 import { createRouter } from "../router.js";
 
 const router = createRouter();
 
+
+/* Schedule state exposes no Telegram IDs, secret values, or lease holders. */
+router.get("/scheduler/status", requirePermission("canEditSettings"), async (_req, res) => res.json(await getSchedulerStatus()));
 
 /* Settings */
 router.get("/settings", requirePermission("canEditSettings"), async (req, res) => {

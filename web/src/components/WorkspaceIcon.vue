@@ -1,6 +1,9 @@
 <script setup>
 defineProps({ name: String });
 const paths = {
+  refresh: 'M20 11a8 8 0 1 0-2 5M20 4v7h-7 M4 13a8 8 0 0 0 2 5',
+  check: 'm5 12 4 4L19 6',
+  sidebar: 'M3 4h18v16H3z M9 4v16 M13 9l-2 3 2 3',
   overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   people: 'M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2 M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M21 21v-2a4 4 0 0 0-3-3.9 M16 3.2a4 4 0 0 1 0 7.6',
   calendar: 'M4 5h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1 M16 3v4M8 3v4M3 10h18',
