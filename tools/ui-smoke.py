@@ -66,13 +66,21 @@ def run():
      assert page.locator('.calendar-selection').is_visible()
      page.get_by_role('button',name='+ New event').click()
      page.get_by_role('dialog',name='Church event').wait_for()
-     assert page.get_by_role('dialog').evaluate('(e)=>e.contains(document.activeElement)')
+     # The modal directive moves focus on the next animation frame.
+     page.wait_for_function("() => document.querySelector('[role=dialog]')?.contains(document.activeElement)")
+     for key in ('Tab','Shift+Tab'):
+      page.keyboard.press(key)
+      assert page.get_by_role('dialog').evaluate('(e)=>e.contains(document.activeElement)')
      page.keyboard.press('Escape')
      page.get_by_role('dialog').wait_for(state='hidden')
     if label=='Tasks':
      page.get_by_role('button',name='+ New task').click()
      page.get_by_role('dialog',name='Church task').wait_for()
-     assert page.get_by_role('dialog').evaluate('(e)=>e.contains(document.activeElement)')
+     # The modal directive moves focus on the next animation frame.
+     page.wait_for_function("() => document.querySelector('[role=dialog]')?.contains(document.activeElement)")
+     for key in ('Tab','Shift+Tab'):
+      page.keyboard.press(key)
+      assert page.get_by_role('dialog').evaluate('(e)=>e.contains(document.activeElement)')
      page.keyboard.press('Escape')
      page.get_by_role('dialog').wait_for(state='hidden')
     if label=='Greetings':
