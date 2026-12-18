@@ -5,36 +5,27 @@ export default {
 };
 </script>
 <template>
-    <main class="space-y-4 min-w-0">
-      <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <h2 class="text-xl font-bold text-slate-900 dark:text-white">Church Analytics & Health</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Demographic insights & database integrity score</p>
-        </div>
-        <button @click="loadData" class="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold" title="Refresh Reports">
-          🔄 Refresh
-        </button>
-      </div>
+    <main class="feature-page reports-page">
 
+      <header class="page-heading"><div><h1>Reports</h1><p>Congregation statistics, data quality and diagnostics</p></div><button class="action-secondary" @click="loadData">Refresh</button></header>
+      <div class="report-grid">
       <!-- Health Score Card -->
       <div class="p-4 rounded-2xl bg-gradient-to-br from-indigo-500/10 via-purple-500/10 to-pink-500/10 border border-indigo-500/20 shadow-sm flex items-center justify-between">
         <div>
           <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Database Quality Score</div>
           <div class="text-2xl font-black text-slate-900 dark:text-white mt-0.5">
-            {{ dataQuality?.healthScore !== undefined ? dataQuality.healthScore + '%' : '100%' }}
+            {{ dataQuality?.healthScore !== undefined ? dataQuality.healthScore + '%' : 'Unavailable' }}
           </div>
           <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {{ dataQuality?.inconsistencies?.length ? `${dataQuality.inconsistencies.length} record issue(s) detected` : 'All church records clean and validated' }}
+            {{ dataQuality?.inconsistencies?.length ? `${dataQuality.inconsistencies.length} record issue(s) detected` : (dataQuality ? 'No data quality issues detected' : 'Quality check not available') }}
           </div>
         </div>
-        <div class="w-14 h-14 rounded-2xl bg-indigo-600/15 text-indigo-600 dark:text-indigo-400 font-bold flex items-center justify-center text-2xl">
-          {{ (dataQuality?.healthScore || 100) >= 90 ? '🛡️' : '⚠️' }}
-        </div>
+
       </div>
 
       <!-- Demographics Breakdown -->
-      <div class="p-4 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-        <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">📊 Member Demographics</h3>
+      <div class="sheet report-section">
+        <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider"> Member demographics</h3>
         <div class="grid grid-cols-2 gap-2 text-xs">
           <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 flex justify-between items-center">
             <span class="text-slate-600 dark:text-slate-400">Active Members</span>
@@ -95,8 +86,8 @@ export default {
       </div>
 
       <!-- Task Completion Stats -->
-      <div class="p-4 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-        <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">✅ Administrative Task Execution</h3>
+      <div class="sheet report-section">
+        <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider"> Task completion</h3>
         <div class="grid grid-cols-3 gap-2 text-center text-xs">
           <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
             <div class="text-[10px] text-slate-400 uppercase font-bold">Total</div>
@@ -113,21 +104,21 @@ export default {
         </div>
       </div>
 
-      <!-- Data Quality Audit Inconsistencies -->
-      <div class="p-4 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+      <!-- Data quality Inconsistencies -->
+      <div class="sheet report-section">
         <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-          <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">🛡️ Data Quality Audit</h3>
+          <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider"> Data quality</h3>
           <span class="text-xs text-indigo-600 dark:text-indigo-400 font-bold">{{ dataQuality?.inconsistencies?.length || 0 }} Issues</span>
         </div>
 
-        <div v-if="!dataQuality?.inconsistencies?.length" class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
-          <span>✅</span>
-          <span>Zero data quality issues found. All records meet church consistency criteria!</span>
+        <div v-if="dataQuality && !dataQuality?.inconsistencies?.length" class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
+
+          <span>No data quality issues detected.</span>
         </div>
 
-        <div v-else class="space-y-2 max-h-64 overflow-y-auto">
+        <p v-else-if="!dataQuality" class="muted">Data quality checks are unavailable.</p><div v-else class="space-y-2 max-h-64 overflow-y-auto">
           <div v-for="(issue, idx) in (dataQuality?.inconsistencies || [])" :key="idx" class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 text-xs flex items-start gap-2">
-            <span class="text-amber-500 mt-0.5">⚠️</span>
+
             <div class="flex-1">
               <div class="font-bold text-slate-900 dark:text-white">{{ issue.name || 'Member Record' }}</div>
               <div class="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">{{ issue.issue }}</div>
@@ -138,9 +129,9 @@ export default {
       </div>
 
       <!-- Quick Duplicate Member Merger Tool -->
-      <div class="p-4 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+      <div class="sheet report-section">
         <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-          <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">🔀 Member Profile Merger</h3>
+          <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider"> Merge duplicate records</h3>
           <span class="text-[10px] text-slate-400">Reconcile Duplicates</span>
         </div>
         <p class="text-xs text-slate-500 dark:text-slate-400">Merge a duplicate record into a primary member profile to consolidate contact and family details.</p>
@@ -167,15 +158,16 @@ export default {
           if (t === s) return tg.showAlert('Cannot merge a member into themselves.');
           mergeMemberAction(t, s);
         }" class="w-full py-2.5 rounded-xl btn-brand text-xs font-bold shadow-md">
-          Consolidate & Merge Profiles
+          Merge profiles
         </button>
       </div>
 
+      </div>
       <!-- System Error Logs & Audit Management Section -->
-      <div class="p-4 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+      <div class="sheet report-section">
         <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">🚨 System Error Log & Diagnostics</h3>
+            <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider"> System diagnostics</h3>
             <span v-if="errorStats.unresolved > 0" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
               {{ errorStats.unresolved }} Unresolved
             </span>
@@ -185,10 +177,10 @@ export default {
           </div>
           <div class="flex flex-wrap items-center gap-1.5 min-w-0">
             <button @click="loadErrorLogs" class="p-1.5 px-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-300">
-              🔄 Refresh
+               Refresh
             </button>
             <button v-if="errorLogs.length > 0" @click="clearResolvedErrorsAction" class="p-1.5 px-2.5 rounded-xl border border-rose-200 dark:border-rose-900/40 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[11px] font-bold text-rose-600 dark:text-rose-400">
-              🧹 Purge Resolved
+               Purge Resolved
             </button>
           </div>
         </div>
@@ -207,7 +199,7 @@ export default {
               placeholder="Filter errors by message, endpoint, or user..."
               class="w-full py-1.5 pl-8 pr-3 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
-            <span class="absolute left-2.5 top-2 text-xs text-slate-400">🔍</span>
+
           </div>
 
           <div class="flex flex-wrap items-center gap-1 min-w-0 max-w-full bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
@@ -235,7 +227,7 @@ export default {
         </div>
 
         <div v-else-if="!errorLogs.length" class="py-6 text-center rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-400">
-          <span class="text-xl block mb-1">✅</span>
+
           No errors recorded matching this criteria. System operating smoothly!
         </div>
 
@@ -281,7 +273,7 @@ export default {
                   class="px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/80 text-indigo-600 dark:text-indigo-400 font-bold text-[10px] flex items-center gap-1 transition-all"
                   title="Copy full markdown report to send to developer"
                 >
-                  📋 Copy for Dev
+                   Copy for Dev
                 </button>
                 <button
                   v-if="!err.resolved"
@@ -289,15 +281,13 @@ export default {
                   class="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 text-emerald-600 dark:text-emerald-400 font-bold text-[10px] flex items-center gap-1 transition-all"
                   title="Mark as investigated and resolved"
                 >
-                  ✅ Resolve
+                   Resolve
                 </button>
                 <button
                   @click="deleteErrorLogAction(err._id)"
                   class="p-1 rounded-lg text-slate-400 hover:text-rose-500 transition-all text-[11px]"
                   title="Delete log"
-                >
-                  🗑
-                </button>
+                >Delete</button>
               </div>
             </div>
 
@@ -309,10 +299,10 @@ export default {
             <!-- Metadata info -->
             <div class="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 min-w-0 flex-wrap">
               <span v-if="err.userName || (err.userId && err.userId !== 'anonymous')" class="truncate max-w-[200px]">
-                👤 User: <b class="text-slate-700 dark:text-slate-300">{{ err.userName || err.userId }}</b>
+                 User: <b class="text-slate-700 dark:text-slate-300">{{ err.userName || err.userId }}</b>
               </span>
               <span v-if="err.resolved" class="text-emerald-600 dark:text-emerald-400 font-bold flex-shrink-0">
-                ✓ Resolved by {{ err.resolvedBy || 'Admin' }}
+                 Resolved by {{ err.resolvedBy || 'Admin' }}
               </span>
               <button
                 @click="toggleErrorExpanded(err._id)"

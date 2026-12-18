@@ -22,6 +22,7 @@ def run():
    page=ctx.new_page();errs=[];warnings=[];paths=[]
    page.on('pageerror',lambda e: errs.append(str(e)))
    page.on('console',lambda m: warnings.append(m.text) if m.type in ('warning','error') else None)
+   signed_in=True
    user={'id':'1','name':'Church Admin','role':'superadmin','permissions':permissions}
    def handle(route):
     url=urlparse(route.request.url)
@@ -30,7 +31,9 @@ def run():
     if url.path.startswith('/api/'):
      paths.append(url.path)
      endpoint=url.path[4:]
-     data={'/auth/verify':{'success':True,'user':user,'csrfToken':'fixture'},'/me':{'user':user},'/members':members,'/upcoming':{'birthdays':[{'member':members[0],'mmdd':'12-18','isToday':True}], 'weddings':[]},'/settings':{'sendTime':'06:00','reminderTime':'20:00','customFields':[]},'/users':{'users':[],'superAdminId':'1','currentUser':user},'/tasks/stats':{'total':2,'active':1,'completed':1,'overdue':1},'/events':[{'_id':'example','title':'Sunday Worship','category':'worship','startDate':'2026-12-20','startTime':'09:00','status':'scheduled'}],'/reports/stats':None,'/reports/data-quality':None,'/errors':{'errors':[]},'/backup/health':{'success':True,'health':{'healthy':False}},'/auth/logout':{'success':True}}.get(endpoint,[])
+     if not signed_in and endpoint in ['/auth/verify','/me']:
+      return route.fulfill(status=401,json={'error':'Unauthenticated'})
+     data={'/auth/verify':{'success':True,'user':user,'csrfToken':'fixture'},'/me':{'user':user},'/members':members,'/upcoming':{'birthdays':[{'member':members[0],'mmdd':'12-18','isToday':True}], 'weddings':[]},'/tasks':[{'_id':'task1','title':'Prepare Sunday service','status':'pending','priority':'high','dueDate':'2026-12-20','category':'general','description':'Review the order of service','subtasks':[],'notes':[],'attachments':[],'tags':['service']},{'_id':'task2','title':'Review announcements','status':'completed','priority':'low','category':'general','subtasks':[],'notes':[],'attachments':[],'tags':[]}],'/templates':[{'_id':'template1','type':'birthday','category':'formal','content':'May God bless you, {name}.'}],'/settings':{'sendTime':'06:00','reminderTime':'20:00','customFields':[]},'/users':{'users':[],'superAdminId':'1','currentUser':user},'/tasks/stats':{'total':2,'active':1,'completed':1,'overdue':1},'/events':[{'_id':'example','title':'Sunday Worship','category':'worship','startDate':'2026-12-20','startTime':'09:00','status':'scheduled'}],'/reports/stats':{'members':{'activeCount':6,'inactiveCount':0,'archivedCount':0}},'/reports/data-quality':{'healthScore':95,'inconsistencies':[{'name':'Aaron Example','issue':'Missing contact information','type':'warning'}]},'/errors':{'errors':[]},'/backup/health':{'success':True,'health':{'healthy':False}},'/auth/logout':{'success':True}}.get(endpoint,[])
      return route.fulfill(status=200,json=data)
     return route.continue_()
    ctx.route('**/*',handle)
@@ -56,6 +59,30 @@ def run():
      offenders = page.evaluate("""() => [...document.querySelectorAll('#workspace-content *')].map(e => ({tag:e.tagName, cls:String(e.className?.baseVal ?? e.className), text:(e.textContent || '').trim().slice(0,80), right:Math.round(e.getBoundingClientRect().right), clientWidth:e.clientWidth, scrollWidth:e.scrollWidth})).filter(e => e.right > innerWidth + 0.5).slice(0,15)""")
      print('Overflow diagnostics:', offenders, flush=True)
     assert measure['document'] <= width, (width,label,measure)
+    assert page.locator('main h1').count() == 1, label
+    if os.environ.get('SPBC_CAPTURE_DIR'): page.screenshot(path=f'{os.environ["SPBC_CAPTURE_DIR"]}/{label.lower()}-{width}.png')
+    if label=='Calendar':
+     page.locator('.calendar-day-button').filter(has_text='20').first.click()
+     assert page.locator('.calendar-selection').is_visible()
+     page.get_by_role('button',name='+ New event').click()
+     page.get_by_role('dialog',name='Church event').wait_for()
+     # The modal directive moves focus on the next animation frame.
+     page.wait_for_function("() => document.querySelector('[role=dialog]')?.contains(document.activeElement)")
+     for key in ('Tab','Shift+Tab'):
+      page.keyboard.press(key)
+      assert page.get_by_role('dialog').evaluate('(e)=>e.contains(document.activeElement)')
+     page.keyboard.press('Escape')
+     page.get_by_role('dialog').wait_for(state='hidden')
+    if label=='Tasks':
+     page.get_by_role('button',name='+ New task').click()
+     page.get_by_role('dialog',name='Church task').wait_for()
+     # The modal directive moves focus on the next animation frame.
+     page.wait_for_function("() => document.querySelector('[role=dialog]')?.contains(document.activeElement)")
+     for key in ('Tab','Shift+Tab'):
+      page.keyboard.press(key)
+      assert page.get_by_role('dialog').evaluate('(e)=>e.contains(document.activeElement)')
+     page.keyboard.press('Escape')
+     page.get_by_role('dialog').wait_for(state='hidden')
     if label=='Greetings':
      assert page.get_by_role('heading', name='Today’s greeting review').is_visible()
      page.get_by_role('button',name='Prepare drafts').click()
@@ -67,6 +94,41 @@ def run():
      page.wait_for_timeout(50)
      assert 'No matching members found' in page.locator('main').inner_text()
      page.locator('input[placeholder^="Search name"]').fill('')
+     page.get_by_role('button',name='Households',exact=True).click()
+     page.wait_for_selector('.household-list')
+     page.get_by_role('button',name='Members',exact=True).click()
+     page.get_by_role('button',name='Select members').click()
+     page.locator('.pick input').first.check()
+     assert page.locator('.batch-bar').is_visible()
+     page.get_by_role('button',name='Cancel selection').click()
+     page.get_by_role('button',name='+ Add member').click()
+     page.wait_for_selector('.member-editor-page')
+     assert page.locator('main h1').inner_text() == 'Add member'
+     assert page.evaluate('document.documentElement.scrollWidth') <= width
+     if os.environ.get('SPBC_CAPTURE_DIR'): page.screenshot(path=f'{os.environ["SPBC_CAPTURE_DIR"]}/member-form-{width}.png')
+     page.get_by_role('button',name='Fast entry',exact=True).click()
+     page.wait_for_selector('.fast-entry-page')
+     assert page.evaluate('document.documentElement.scrollWidth') <= width
+     if os.environ.get('SPBC_CAPTURE_DIR'): page.screenshot(path=f'{os.environ["SPBC_CAPTURE_DIR"]}/fast-entry-{width}.png')
+     page.get_by_role('button',name='Cancel',exact=True).click()
+    if label=='Templates':
+     page.get_by_role('button',name='Edit template').first.click()
+     page.wait_for_selector('.template-editor')
+     assert page.locator('textarea').input_value() == 'May God bless you, {name}.'
+     page.get_by_role('button',name='Cancel',exact=True).click()
+     page.get_by_role('button',name='+ New template').click()
+     page.wait_for_selector('.template-editor')
+     assert page.evaluate('document.documentElement.scrollWidth') <= width
+     if os.environ.get('SPBC_CAPTURE_DIR'): page.screenshot(path=f'{os.environ["SPBC_CAPTURE_DIR"]}/template-form-{width}.png')
+     page.get_by_role('button',name='Cancel',exact=True).click()
+   page.get_by_role('button',name='Switch to dark theme').click()
+   assert page.locator('html').evaluate('(e)=>e.classList.contains("dark")')
+   if os.environ.get('SPBC_CAPTURE_DIR'): page.screenshot(path=f'{os.environ["SPBC_CAPTURE_DIR"]}/settings-dark-{width}.png')
+   page.get_by_role('button',name='Switch to light theme').click()
+   page.get_by_role('button', name='Search workspace').click()
+   page.get_by_role('dialog',name='Search workspace').wait_for()
+   page.keyboard.press('Escape')
+   page.get_by_role('dialog').wait_for(state='hidden')
    assert not errs, errs
    print('pageerrors',errs, 'warnings', [w for w in warnings if 'Failed to load resource' not in w][:15],flush=True)
    if width == 1440:
@@ -77,9 +139,14 @@ def run():
     assert page.get_by_role('button',name='+ Add member').count() == 0
     page.locator('.workspace-nav a').filter(has_text='Greetings').click()
     page.get_by_role('heading', name='Today’s greeting review').wait_for()
-    assert page.get_by_role('button',name='📝 Message Templates',exact=False).count() == 0
+    assert page.get_by_role('button',name='Message templates',exact=False).count() == 0
     assert not errs, errs
     print('Volunteer route and navigation guard passed',flush=True)
+    signed_in=False
+    page.goto(base)
+    page.get_by_role('heading',name='Sign in',exact=True).wait_for()
+    assert page.get_by_label('Administrator passcode').is_visible()
+    if os.environ.get('SPBC_CAPTURE_DIR'): page.screenshot(path=f'{os.environ["SPBC_CAPTURE_DIR"]}/sign-in-{width}.png')
    ctx.close()
   browser.close()
 run()

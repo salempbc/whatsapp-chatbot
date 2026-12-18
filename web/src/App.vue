@@ -4,7 +4,7 @@
 
     <!-- Toast Pill Notification -->
     <transition name="fade">
-      <div v-if="toastMessage" class="toast-pill">
+      <div v-if="toastMessage" class="toast-pill" role="status" aria-live="polite">
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
         <span>{{ toastMessage }}</span>
       </div>
@@ -15,28 +15,12 @@
     <transition name="fade">
       <div v-if="dataLoadError" class="mb-3 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs flex items-center justify-between shadow-sm">
         <div class="flex items-center gap-2 min-w-0">
-          <span class="text-base flex-shrink-0">⚠️</span>
+
           <span class="truncate">{{ dataLoadError }}</span>
         </div>
         <div class="flex items-center gap-1.5 flex-shrink-0 ml-2">
-          <button @click="loadData" class="px-2.5 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold transition-colors shadow-sm">🔄 Retry</button>
-          <button @click="dataLoadError = ''" class="px-2 py-1 text-slate-400 hover:text-slate-600 dark:hover:text-white text-xs">✕</button>
-        </div>
-      </div>
-    </transition>
-
-    <!-- Floating Bulk Selection Bar -->
-    <transition name="fade">
-      <div v-if="selectedIds.length > 0 && can('canManageMembers')" class="fixed top-3 left-4 right-4 max-w-xl mx-auto bg-slate-900 dark:bg-slate-800 text-white p-3 z-50 flex items-center justify-between shadow-2xl rounded-2xl border border-slate-700">
-        <div class="flex items-center gap-2 font-bold text-sm pl-2">
-          <span class="px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-300 text-xs">{{ selectedIds.length }}</span>
-          <span>Selected</span>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <button @click="bulkAction('active', true)" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors">✅ Active</button>
-          <button @click="bulkAction('active', false)" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors">🚪 Inactive</button>
-          <button v-if="can('canDeleteMembers')" @click="bulkAction('delete', true)" class="px-2.5 py-1.5 rounded-xl bg-rose-500/80 hover:bg-rose-600 text-xs font-semibold transition-colors">🗑 Delete</button>
-          <button @click="selectedIds = []" class="px-2 py-1.5 text-xs text-slate-400 hover:text-white ml-1">✕</button>
+          <button @click="loadData" class="px-2.5 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold transition-colors shadow-sm"> Retry</button>
+          <button @click="dataLoadError = ''" class="px-2 py-1 text-slate-400 hover:text-slate-600 dark:hover:text-white text-xs">Clear</button>
         </div>
       </div>
     </transition>
@@ -83,21 +67,21 @@
     <!-- ========================================== -->
     <transition name="fade">
       <div v-if="wishModal.open" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-end md:items-center justify-center p-0 md:p-4">
-        <div class="w-full max-w-md max-h-[92vh] overflow-y-auto p-5 rounded-t-3xl md:rounded-3xl bg-white dark:bg-surface-dark border-t md:border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl transition-all duration-300" @click.stop>
+        <div class="w-full max-w-md max-h-[92vh] overflow-y-auto p-5 rounded-t-3xl md:rounded-3xl bg-white dark:bg-surface-dark border-t md:border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl transition-all duration-300" role="dialog" aria-modal="true" aria-label="Greeting preview" v-dialog="() => wishModal.open = false" @click.stop>
 
           <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
             <div class="flex items-center gap-2">
-              <span class="text-xl">✨</span>
-              <h3 class="font-bold text-slate-900 dark:text-white text-base">Live Wish Dispatcher</h3>
+
+              <h3 class="font-bold text-slate-900 dark:text-white text-base">Greeting preview</h3>
             </div>
             <div class="flex items-center gap-2">
-              <button @click="wishModal.open = false" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center">✕</button>
+              <button @click="wishModal.open = false" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center"><span aria-hidden="true">×</span><span class="sr-only">Close</span></button>
             </div>
           </div>
 
           <div v-if="wishModal.loading" class="text-center py-10 space-y-2">
             <div class="animate-spin text-2xl">⏳</div>
-            <p class="text-sm text-slate-500 dark:text-slate-400 font-semibold">Preparing Greeting Card...</p>
+            <p class="text-sm text-slate-500 dark:text-slate-400 font-semibold">Preparing greeting…</p>
           </div>
 
           <div v-else class="space-y-3">
@@ -109,7 +93,7 @@
                 </div>
                 <div>
                   <div class="font-bold text-slate-900 dark:text-white text-xs">{{ wishModal.member?.name }}</div>
-                  <div class="text-[10px] text-slate-400">WhatsApp / Telegram Ready Preview</div>
+                  <div class="text-[10px] text-slate-400">Review and edit message</div>
                 </div>
               </div>
               <textarea v-model="wishModal.text" rows="6" class="w-full text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-sans bg-transparent resize-none focus:outline-none"></textarea>
@@ -119,29 +103,29 @@
             <div v-if="wishModal.cardDataUrl" class="rounded-2xl overflow-hidden border border-amber-500/40 shadow-xl relative bg-slate-950 p-1">
               <img :src="wishModal.cardDataUrl" class="w-full max-h-56 object-contain rounded-xl" alt="Celebration Card Poster" />
               <button @click="downloadStatusCardAction" class="w-full mt-1.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow flex items-center justify-center gap-1.5 transition-transform active:scale-98">
-                <span>📥 Download High-Res Poster (PNG)</span>
+                <span> Download poster (PNG)</span>
               </button>
             </div>
 
             <div class="flex flex-col gap-2 pt-1">
               <div class="grid grid-cols-2 gap-2">
                 <button @click="openWhatsAppWish" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md flex items-center justify-center gap-1.5 transition-all">
-                  <span>📲 Share WhatsApp</span>
+                  <span> Open WhatsApp</span>
                 </button>
                 <button @click="generateStatusCardAction" :disabled="wishModal.cardGenerating" class="py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold text-xs shadow-md flex items-center justify-center gap-1.5 transition-all disabled:opacity-50">
                   <span v-if="wishModal.cardGenerating" class="animate-spin text-xs">⏳</span>
-                  <span v-else>🎨</span>
-                  <span>{{ wishModal.cardDataUrl ? 'Regenerate Poster' : 'Create Status Poster' }}</span>
+                  <span v-else></span>
+                  <span>{{ wishModal.cardDataUrl ? 'Regenerate poster' : 'Create poster' }}</span>
                 </button>
               </div>
 
               <div class="flex gap-2">
                 <button type="button" @click="regenerateWish()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 font-bold text-xs border border-slate-200 dark:border-slate-700 flex items-center gap-1.5">
-                  <span>🔄</span>
-                  <span>Regenerate Text</span>
+
+                  <span>Regenerate text</span>
                 </button>
                 <button @click="copyWishToClipboard" class="btn-brand flex-1 py-2.5 text-xs font-bold shadow-md flex items-center justify-center gap-1.5">
-                  <span>📋 Copy Text</span>
+                  <span> Copy text</span>
                 </button>
               </div>
             </div>
@@ -155,14 +139,14 @@
     <!-- ========================================== -->
     <transition name="fade">
       <div v-if="importModal.open" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-end md:items-center justify-center p-0 md:p-4">
-        <div class="w-full max-w-md p-5 rounded-t-3xl md:rounded-3xl bg-white dark:bg-surface-dark border-t md:border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl transition-all duration-300" @click.stop>
+        <div class="w-full max-w-md p-5 rounded-t-3xl md:rounded-3xl bg-white dark:bg-surface-dark border-t md:border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl transition-all duration-300" role="dialog" aria-modal="true" aria-label="Import members" v-dialog="() => importModal.open = false" @click.stop>
 
           <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
             <div class="flex items-center gap-2">
-              <span class="text-xl">📤</span>
-              <h3 class="font-bold text-slate-900 dark:text-white text-base">Bulk CSV Import</h3>
+
+              <h3 class="font-bold text-slate-900 dark:text-white text-base">Import members</h3>
             </div>
-            <button @click="importModal.open = false" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center">✕</button>
+            <button @click="importModal.open = false" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center"><span aria-hidden="true">×</span><span class="sr-only">Close</span></button>
           </div>
 
           <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
@@ -172,7 +156,7 @@
           <input type="file" accept=".csv" @change="parseCSVFile" class="block w-full text-xs text-slate-500 dark:text-slate-400 file:mr-3 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 dark:file:bg-indigo-950 file:text-indigo-700 dark:file:text-indigo-300 hover:file:bg-indigo-100 cursor-pointer" />
 
           <div v-if="importModal.parsedMembers.length > 0" class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 space-y-1">
-            <div class="text-xs font-bold text-emerald-700 dark:text-emerald-300">✅ {{ importModal.parsedMembers.length }} Members Ready to Import</div>
+            <div class="text-xs font-bold text-emerald-700 dark:text-emerald-300"> {{ importModal.parsedMembers.length }} Members Ready to Import</div>
             <div class="text-[11px] text-emerald-600 dark:text-emerald-400 truncate">Sample: {{ importModal.parsedMembers[0]?.name }} ({{ importModal.parsedMembers[0]?.gender }})</div>
           </div>
 
@@ -182,7 +166,7 @@
 
           <button @click="executeBulkImport" :disabled="!importModal.parsedMembers.length || importModal.importing" class="btn-brand w-full py-3.5 text-xs font-bold shadow-md">
             <span v-if="importModal.importing">⏳ Importing Members...</span>
-            <span v-else>🎉 Start Import ({{ importModal.parsedMembers.length }} Members)</span>
+            <span v-else> Import ({{ importModal.parsedMembers.length }} Members)</span>
           </button>
         </div>
       </div>
@@ -193,26 +177,26 @@
     <!-- ========================================== -->
     <transition name="fade">
       <div v-if="eventModalOpen" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-end md:items-center justify-center p-0 md:p-4">
-        <div class="w-full max-w-md p-5 rounded-t-3xl md:rounded-3xl bg-white dark:bg-surface-dark border-t md:border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto transition-all duration-300" @click.stop>
+        <div class="w-full max-w-md p-5 rounded-t-3xl md:rounded-3xl bg-white dark:bg-surface-dark border-t md:border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto transition-all duration-300" role="dialog" aria-modal="true" aria-label="Church event" v-dialog="() => eventModalOpen = false" @click.stop>
 
           <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
             <div class="flex items-center gap-2">
-              <span class="text-xl">📅</span>
+
               <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ eventForm._id ? 'Edit Church Event' : 'Add Church Event' }}</h3>
             </div>
-            <button @click="eventModalOpen = false" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center">✕</button>
+            <button @click="eventModalOpen = false" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center"><span aria-hidden="true">×</span><span class="sr-only">Close</span></button>
           </div>
 
           <div class="space-y-3">
             <div>
-              <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Event Title *</label>
-              <input type="text" v-model="eventForm.title" placeholder="e.g. Sunday Worship & Lord's Supper" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <label for="app-eventForm-title" class="text-xs font-bold text-slate-700 dark:text-slate-300">Event Title *</label>
+              <input id="app-eventForm-title" type="text" v-model="eventForm.title" placeholder="e.g. Sunday Worship & Lord's Supper" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
             </div>
 
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Category</label>
-                <select v-model="eventForm.category" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none">
+                <label for="app-eventForm-category" class="text-xs font-bold text-slate-700 dark:text-slate-300">Category</label>
+                <select id="app-eventForm-category" v-model="eventForm.category" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none">
                   <option value="worship_service">Worship Service</option>
                   <option value="prayer_meeting">Prayer Meeting</option>
                   <option value="fellowship">Fellowship</option>
@@ -222,8 +206,8 @@
                 </select>
               </div>
               <div>
-                <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Status</label>
-                <select v-model="eventForm.status" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none">
+                <label for="app-eventForm-status" class="text-xs font-bold text-slate-700 dark:text-slate-300">Status</label>
+                <select id="app-eventForm-status" v-model="eventForm.status" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none">
                   <option value="scheduled">Scheduled</option>
                   <option value="completed">Completed</option>
                   <option value="cancelled">Cancelled</option>
@@ -233,32 +217,32 @@
 
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Date *</label>
-                <input type="date" v-model="eventForm.startDate" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
+                <label for="app-eventForm-startDate" class="text-xs font-bold text-slate-700 dark:text-slate-300">Date *</label>
+                <input id="app-eventForm-startDate" type="date" v-model="eventForm.startDate" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
               </div>
               <div>
-                <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Time</label>
-                <input type="time" v-model="eventForm.startTime" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
+                <label for="app-eventForm-startTime" class="text-xs font-bold text-slate-700 dark:text-slate-300">Time</label>
+                <input id="app-eventForm-startTime" type="time" v-model="eventForm.startTime" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
               </div>
             </div>
 
             <div>
-              <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Venue / Location</label>
-              <input type="text" v-model="eventForm.venue" placeholder="SPBC Church Hall" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
+              <label for="app-eventForm-venue" class="text-xs font-bold text-slate-700 dark:text-slate-300">Venue / Location</label>
+              <input id="app-eventForm-venue" type="text" v-model="eventForm.venue" placeholder="SPBC Church Hall" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
             </div>
 
             <div>
-              <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Description / Details</label>
-              <textarea v-model="eventForm.description" rows="2" placeholder="Sermon text, speaker, choir info..." class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none"></textarea>
+              <label for="app-eventForm-description" class="text-xs font-bold text-slate-700 dark:text-slate-300">Description / Details</label>
+              <textarea id="app-eventForm-description" v-model="eventForm.description" rows="2" placeholder="Sermon text, speaker, choir info..." class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none"></textarea>
             </div>
 
             <div class="flex gap-2 pt-2">
               <button @click="saveEvent" :disabled="saving" class="btn-brand flex-1 py-3 text-xs font-bold shadow-md">
                 <span v-if="saving">Saving...</span>
-                <span v-else>💾 Save Event</span>
+                <span v-else> Save Event</span>
               </button>
               <button v-if="eventForm._id" @click="deleteEvent(eventForm._id); eventModalOpen = false" class="px-3 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 font-bold hover:bg-rose-100 text-xs border border-rose-200 dark:border-rose-800">
-                🗑 Delete
+                 Delete
               </button>
             </div>
           </div>
@@ -271,34 +255,34 @@
     <!-- ========================================== -->
     <transition name="fade">
       <div v-if="taskModalOpen" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-end md:items-center justify-center p-0 md:p-4">
-        <div class="w-full max-w-lg p-5 rounded-t-3xl md:rounded-3xl bg-white dark:bg-surface-dark border-t md:border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto transition-all duration-300" @click.stop>
+        <div class="w-full max-w-lg p-5 rounded-t-3xl md:rounded-3xl bg-white dark:bg-surface-dark border-t md:border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto transition-all duration-300" role="dialog" aria-modal="true" aria-label="Church task" v-dialog="() => taskModalOpen = false" @click.stop>
 
           <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
             <div class="flex items-center gap-2">
-              <span class="text-xl">📋</span>
+
               <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ taskForm._id ? 'Edit Church Task' : 'Add Church Task' }}</h3>
             </div>
-            <button @click="taskModalOpen = false" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center">✕</button>
+            <button @click="taskModalOpen = false" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center"><span aria-hidden="true">×</span><span class="sr-only">Close</span></button>
           </div>
 
           <div class="space-y-3.5 text-xs">
             <!-- Title -->
             <div>
-              <label class="font-bold text-slate-700 dark:text-slate-300">Task Title *</label>
-              <input type="text" v-model="taskForm.title" placeholder="e.g. Hospital visitation for Elder Thomas" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <label for="app-taskForm-title" class="font-bold text-slate-700 dark:text-slate-300">Task Title *</label>
+              <input id="app-taskForm-title" type="text" v-model="taskForm.title" placeholder="e.g. Hospital visitation for Elder Thomas" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
             </div>
 
             <!-- Description -->
             <div>
-              <label class="font-bold text-slate-700 dark:text-slate-300">Description / Details</label>
-              <textarea v-model="taskForm.description" rows="2" placeholder="Full details, pastoral prayer items, agenda..." class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+              <label for="app-taskForm-description" class="font-bold text-slate-700 dark:text-slate-300">Description / Details</label>
+              <textarea id="app-taskForm-description" v-model="taskForm.description" rows="2" placeholder="Full details, pastoral prayer items, agenda..." class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
             </div>
 
             <!-- Category & Priority -->
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="font-bold text-slate-700 dark:text-slate-300">Category</label>
-                <select v-model="taskForm.category" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none">
+                <label for="app-taskForm-category" class="font-bold text-slate-700 dark:text-slate-300">Category</label>
+                <select id="app-taskForm-category" v-model="taskForm.category" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none">
                   <option value="pastoral_care">Pastoral Care</option>
                   <option value="event_prep">Event Prep</option>
                   <option value="admin">Administration</option>
@@ -308,12 +292,12 @@
                 </select>
               </div>
               <div>
-                <label class="font-bold text-slate-700 dark:text-slate-300">Priority</label>
-                <select v-model="taskForm.priority" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none">
-                  <option value="low">🟢 Low</option>
-                  <option value="medium">🟡 Medium</option>
-                  <option value="high">🟠 High</option>
-                  <option value="urgent">🔴 Urgent</option>
+                <label for="app-taskForm-priority" class="font-bold text-slate-700 dark:text-slate-300">Priority</label>
+                <select id="app-taskForm-priority" v-model="taskForm.priority" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none">
+                  <option value="low"> Low</option>
+                  <option value="medium"> Medium</option>
+                  <option value="high"> High</option>
+                  <option value="urgent"> Urgent</option>
                 </select>
               </div>
             </div>
@@ -321,32 +305,32 @@
             <!-- Due Date & Due Time -->
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="font-bold text-slate-700 dark:text-slate-300">Due Date</label>
-                <input type="date" v-model="taskForm.dueDate" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none" />
+                <label for="app-taskForm-dueDate" class="font-bold text-slate-700 dark:text-slate-300">Due Date</label>
+                <input id="app-taskForm-dueDate" type="date" v-model="taskForm.dueDate" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none" />
               </div>
               <div>
-                <label class="font-bold text-slate-700 dark:text-slate-300">Due Time</label>
-                <input type="time" v-model="taskForm.dueTime" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none" />
+                <label for="app-taskForm-dueTime" class="font-bold text-slate-700 dark:text-slate-300">Due Time</label>
+                <input id="app-taskForm-dueTime" type="time" v-model="taskForm.dueTime" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none" />
               </div>
             </div>
 
             <!-- Assignee & Estimated Time -->
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="font-bold text-slate-700 dark:text-slate-300">Assignee</label>
-                <input type="text" v-model="taskForm.assignee" placeholder="e.g. Pastor / Deacon" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none" />
+                <label for="app-taskForm-assignee" class="font-bold text-slate-700 dark:text-slate-300">Assignee</label>
+                <input id="app-taskForm-assignee" type="text" v-model="taskForm.assignee" placeholder="e.g. Pastor / Deacon" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none" />
               </div>
               <div>
-                <label class="font-bold text-slate-700 dark:text-slate-300">Estimated Time (mins)</label>
-                <input type="number" v-model="taskForm.estimatedTime" placeholder="e.g. 60 (1 hour)" min="0" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none" />
+                <label for="app-taskForm-estimatedTime" class="font-bold text-slate-700 dark:text-slate-300">Estimated Time (mins)</label>
+                <input id="app-taskForm-estimatedTime" type="number" v-model="taskForm.estimatedTime" placeholder="e.g. 60 (1 hour)" min="0" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none" />
               </div>
             </div>
 
             <!-- Status & Recurring -->
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="font-bold text-slate-700 dark:text-slate-300">Status</label>
-                <select v-model="taskForm.status" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none">
+                <label for="app-taskForm-status" class="font-bold text-slate-700 dark:text-slate-300">Status</label>
+                <select id="app-taskForm-status" v-model="taskForm.status" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none">
                   <option value="todo">To Do</option>
                   <option value="in_progress">In Progress</option>
                   <option value="waiting">Waiting</option>
@@ -355,8 +339,8 @@
                 </select>
               </div>
               <div>
-                <label class="font-bold text-slate-700 dark:text-slate-300">Recurring</label>
-                <select v-model="taskForm.recurring" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none">
+                <label for="app-taskForm-recurring" class="font-bold text-slate-700 dark:text-slate-300">Recurring</label>
+                <select id="app-taskForm-recurring" v-model="taskForm.recurring" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none">
                   <option value="none">None</option>
                   <option value="daily">Daily</option>
                   <option value="weekly">Weekly</option>
@@ -369,7 +353,7 @@
             <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 cursor-pointer">
               <input type="checkbox" v-model="taskForm.pinned" class="w-4 h-4 rounded text-amber-600 border-slate-300 dark:border-slate-600 focus:ring-amber-500 cursor-pointer" />
               <span class="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                <span>📌</span>
+
                 <span>Pin this task to top of dashboard</span>
               </span>
             </label>
@@ -392,7 +376,7 @@
               <div v-if="taskForm.tags && taskForm.tags.length > 0" class="flex flex-wrap items-center gap-1.5 mt-2">
                 <span v-for="tag in taskForm.tags" :key="tag" class="px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 text-[11px] font-semibold flex items-center gap-1">
                   <span>#{{ tag }}</span>
-                  <button type="button" @click="removeTagFromForm(tag)" class="text-indigo-400 hover:text-indigo-600 font-bold ml-0.5">✕</button>
+                  <button type="button" @click="removeTagFromForm(tag)" class="text-indigo-400 hover:text-indigo-600 font-bold ml-0.5">Remove</button>
                 </span>
               </div>
             </div>
@@ -414,8 +398,8 @@
               </div>
               <div v-if="taskForm.subtasks && taskForm.subtasks.length > 0" class="space-y-1 mt-2">
                 <div v-for="(sub, idx) in taskForm.subtasks" :key="idx" class="flex items-center justify-between gap-2 p-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 text-xs">
-                  <span class="truncate text-slate-800 dark:text-slate-200">▫️ {{ sub.text }}</span>
-                  <button type="button" @click="removeSubtaskFromForm(idx)" class="text-slate-400 hover:text-rose-500 font-bold px-1">✕</button>
+                  <span class="truncate text-slate-800 dark:text-slate-200">▫ {{ sub.text }}</span>
+                  <button type="button" @click="removeSubtaskFromForm(idx)" class="text-slate-400 hover:text-rose-500 font-bold px-1">Remove</button>
                 </div>
               </div>
             </div>
@@ -423,10 +407,10 @@
             <div class="flex gap-2 pt-2">
               <button @click="saveTask" :disabled="saving" class="btn-brand flex-1 py-3 text-xs font-bold shadow-md">
                 <span v-if="saving">Saving...</span>
-                <span v-else>💾 Save Task</span>
+                <span v-else> Save Task</span>
               </button>
               <button v-if="taskForm._id" @click="deleteTask(taskForm._id); taskModalOpen = false" class="px-3 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 font-bold hover:bg-rose-100 text-xs border border-rose-200 dark:border-rose-800">
-                🗑 Delete
+                 Delete
               </button>
             </div>
           </div>
@@ -439,16 +423,16 @@
     <!-- ========================================== -->
     <transition name="fade">
       <div v-if="userModalOpen" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-end md:items-center justify-center p-0 md:p-4 overflow-y-auto">
-        <div class="w-full max-w-lg p-5 rounded-t-3xl md:rounded-3xl bg-white dark:bg-surface-dark border-t md:border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto transition-all duration-300 my-0 md:my-8" @click.stop>
+        <div class="w-full max-w-lg p-5 rounded-t-3xl md:rounded-3xl bg-white dark:bg-surface-dark border-t md:border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto transition-all duration-300 my-0 md:my-8" role="dialog" aria-modal="true" aria-label="User access" v-dialog="() => userModalOpen = false" @click.stop>
 
           <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
             <div class="flex items-center gap-2">
-              <span class="text-xl">{{ isEditingUser ? '✏️' : '➕' }}</span>
+
               <h3 class="font-bold text-slate-900 dark:text-white text-base">
                 {{ isEditingUser ? 'Edit Leader & Access Control' : 'Add Authorized Leader' }}
               </h3>
             </div>
-            <button @click="userModalOpen = false" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center">✕</button>
+            <button @click="userModalOpen = false" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center"><span aria-hidden="true">×</span><span class="sr-only">Close</span></button>
           </div>
 
           <div class="space-y-3.5 text-xs">
@@ -456,7 +440,7 @@
             <div>
               <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Telegram User ID <span class="text-rose-500">*</span></label>
               <input v-model="userForm.telegramId" :disabled="isEditingUser" type="text" placeholder="Numeric ID, e.g. 123456789" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-mono focus:outline-none focus:border-indigo-500 disabled:opacity-60" />
-              <p class="text-[10px] text-slate-400 mt-1">💡 Ask user to forward any message to @userinfobot or @raw_data_bot on Telegram to get their numeric ID.</p>
+              <p class="text-[10px] text-slate-400 mt-1"> Ask user to forward any message to @userinfobot or @raw_data_bot on Telegram to get their numeric ID.</p>
             </div>
 
             <!-- Full Name & Username -->
@@ -466,25 +450,25 @@
                 <input v-model="userForm.name" type="text" placeholder="e.g. Pastor Paul" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500" />
               </div>
               <div>
-                <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Telegram @Username (Optional)</label>
-                <input v-model="userForm.username" type="text" placeholder="e.g. paul_pastor" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500" />
+                <label for="app-userForm-username" class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Telegram @Username (Optional)</label>
+                <input id="app-userForm-username" v-model="userForm.username" type="text" placeholder="e.g. paul_pastor" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500" />
               </div>
             </div>
 
             <!-- Role & Status -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Church Role</label>
-                <select v-model="userForm.role" @change="onUserRoleChange" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 font-semibold">
-                  <option value="admin">👑 Co-Admin (Full Administrative)</option>
-                  <option value="pastor">✝️ Pastor (Pastoral Care & Roster)</option>
-                  <option value="staff">👤 Staff (Daily Operations)</option>
-                  <option value="volunteer">🤝 Volunteer (Greetings & View)</option>
+                <label for="app-userForm-role" class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Church Role</label>
+                <select id="app-userForm-role" v-model="userForm.role" @change="onUserRoleChange" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 font-semibold">
+                  <option value="admin"> Co-Admin (Full Administrative)</option>
+                  <option value="pastor"> Pastor (Pastoral Care & Roster)</option>
+                  <option value="staff"> Staff (Daily Operations)</option>
+                  <option value="volunteer"> Volunteer (Greetings & View)</option>
                 </select>
               </div>
               <div>
-                <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Status</label>
-                <select v-model="userForm.status" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 font-semibold">
+                <label for="app-userForm-status" class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Status</label>
+                <select id="app-userForm-status" v-model="userForm.status" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 font-semibold">
                   <option value="active">Active (Full Bot Access)</option>
                   <option value="suspended">Suspended (Access Temporarily Paused)</option>
                   <option value="pending">Pending Approval</option>
@@ -502,56 +486,56 @@
                 <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
                   <input type="checkbox" v-model="userForm.permissions.canManageMembers" class="rounded text-indigo-600 w-4 h-4" />
                   <div>
-                    <div class="font-bold text-slate-800 dark:text-slate-200">👥 Manage Members</div>
+                    <div class="font-bold text-slate-800 dark:text-slate-200"> Manage Members</div>
                     <div class="text-[10px] text-slate-400">View, add, edit roster</div>
                   </div>
                 </label>
                 <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
                   <input type="checkbox" v-model="userForm.permissions.canDeleteMembers" class="rounded text-indigo-600 w-4 h-4" />
                   <div>
-                    <div class="font-bold text-rose-600 dark:text-rose-400">🗑️ Delete Members</div>
+                    <div class="font-bold text-rose-600 dark:text-rose-400"> Delete Members</div>
                     <div class="text-[10px] text-slate-400">Archive, delete & merge</div>
                   </div>
                 </label>
                 <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
                   <input type="checkbox" v-model="userForm.permissions.canSendGreetings" class="rounded text-indigo-600 w-4 h-4" />
                   <div>
-                    <div class="font-bold text-slate-800 dark:text-slate-200">💌 Send Greetings</div>
+                    <div class="font-bold text-slate-800 dark:text-slate-200"> Send Greetings</div>
                     <div class="text-[10px] text-slate-400">Wishes & broadcasts</div>
                   </div>
                 </label>
                 <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
                   <input type="checkbox" v-model="userForm.permissions.canManageTemplates" class="rounded text-indigo-600 w-4 h-4" />
                   <div>
-                    <div class="font-bold text-slate-800 dark:text-slate-200">📝 Templates</div>
+                    <div class="font-bold text-slate-800 dark:text-slate-200"> Templates</div>
                     <div class="text-[10px] text-slate-400">Edit greeting texts</div>
                   </div>
                 </label>
                 <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
                   <input type="checkbox" v-model="userForm.permissions.canManageEvents" class="rounded text-indigo-600 w-4 h-4" />
                   <div>
-                    <div class="font-bold text-slate-800 dark:text-slate-200">🗓️ Church Events</div>
+                    <div class="font-bold text-slate-800 dark:text-slate-200"> Church Events</div>
                     <div class="text-[10px] text-slate-400">Calendar scheduling</div>
                   </div>
                 </label>
                 <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
                   <input type="checkbox" v-model="userForm.permissions.canManageTasks" class="rounded text-indigo-600 w-4 h-4" />
                   <div>
-                    <div class="font-bold text-slate-800 dark:text-slate-200">✅ Pastoral Tasks</div>
+                    <div class="font-bold text-slate-800 dark:text-slate-200"> Pastoral Tasks</div>
                     <div class="text-[10px] text-slate-400">Create & complete tasks</div>
                   </div>
                 </label>
                 <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
                   <input type="checkbox" v-model="userForm.permissions.canExportData" class="rounded text-indigo-600 w-4 h-4" />
                   <div>
-                    <div class="font-bold text-slate-800 dark:text-slate-200">📊 Export Data</div>
+                    <div class="font-bold text-slate-800 dark:text-slate-200"> Export Data</div>
                     <div class="text-[10px] text-slate-400">Download CSV & ICS</div>
                   </div>
                 </label>
                 <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
                   <input type="checkbox" v-model="userForm.permissions.canManageUsers" class="rounded text-indigo-600 w-4 h-4" />
                   <div>
-                    <div class="font-bold text-red-600 dark:text-red-400">⚙️ User Management</div>
+                    <div class="font-bold text-red-600 dark:text-red-400"> User Management</div>
                     <div class="text-[10px] text-slate-400">Add/edit other leaders</div>
                   </div>
                 </label>
@@ -560,8 +544,8 @@
 
             <!-- Notes -->
             <div>
-              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Administrative Notes (Optional)</label>
-              <input v-model="userForm.notes" type="text" placeholder="e.g. Media Team Lead, Youth Coordinator" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500" />
+              <label for="app-userForm-notes" class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Administrative Notes (Optional)</label>
+              <input id="app-userForm-notes" v-model="userForm.notes" type="text" placeholder="e.g. Media Team Lead, Youth Coordinator" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500" />
             </div>
 
             <!-- Submit Buttons -->
@@ -585,14 +569,14 @@
     <!-- ========================================== -->
     <transition name="fade">
       <div v-if="inviteModalOpen" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-end md:items-center justify-center p-0 md:p-4 overflow-y-auto">
-        <div class="w-full max-w-md p-5 rounded-t-3xl md:rounded-3xl bg-white dark:bg-surface-dark border-t md:border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto transition-all duration-300 my-0 md:my-8" @click.stop>
+        <div class="w-full max-w-md p-5 rounded-t-3xl md:rounded-3xl bg-white dark:bg-surface-dark border-t md:border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto transition-all duration-300 my-0 md:my-8" role="dialog" aria-modal="true" aria-label="Invitation" v-dialog="() => inviteModalOpen = false" @click.stop>
 
           <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
             <div class="flex items-center gap-2">
-              <span class="text-xl">🔗</span>
+
               <h3 class="font-bold text-slate-900 dark:text-white text-base">Generate 1-Click Invite Link</h3>
             </div>
-            <button @click="inviteModalOpen = false" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center">✕</button>
+            <button @click="inviteModalOpen = false" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center"><span aria-hidden="true">×</span><span class="sr-only">Close</span></button>
           </div>
 
           <div class="space-y-3.5 text-xs">
@@ -601,18 +585,18 @@
             </p>
 
             <div>
-              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Target Role</label>
-              <select v-model="inviteRole" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold">
-                <option value="admin">👑 Co-Admin (Full Administrative)</option>
-                <option value="pastor">✝️ Pastor (Pastoral Care & Roster)</option>
-                <option value="staff">👤 Church Staff (Daily Operations)</option>
-                <option value="volunteer">🤝 Volunteer (Greetings & View)</option>
+              <label for="app-inviteRole" class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Target Role</label>
+              <select id="app-inviteRole" v-model="inviteRole" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold">
+                <option value="admin"> Co-Admin (Full Administrative)</option>
+                <option value="pastor"> Pastor (Pastoral Care & Roster)</option>
+                <option value="staff"> Church Staff (Daily Operations)</option>
+                <option value="volunteer"> Volunteer (Greetings & View)</option>
               </select>
             </div>
 
             <div>
-              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Link Expiration</label>
-              <select v-model="inviteHours" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold">
+              <label for="app-inviteHours" class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Link Expiration</label>
+              <select id="app-inviteHours" v-model="inviteHours" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold">
                 <option :value="24">24 Hours (1 Day)</option>
                 <option :value="48">48 Hours (2 Days)</option>
                 <option :value="72">72 Hours (3 Days - Recommended)</option>
@@ -667,12 +651,12 @@
     <!-- ========================================== -->
     <transition name="fade">
       <div v-if="commandPaletteOpen" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[120] flex items-start justify-center pt-12 md:pt-20 p-4" @click="closeCommandPalette">
-        <div class="w-full max-w-lg bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh] transition-all" @click.stop>
+        <div class="w-full max-w-lg bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh] transition-all" role="dialog" aria-modal="true" aria-label="Search workspace" v-dialog="closeCommandPalette" @click.stop>
           <!-- Input Bar -->
           <div class="flex items-center gap-3 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
-            <span class="text-lg text-slate-400">🔍</span>
+
             <input
-              id="command-palette-input"
+              id="command-palette-input" aria-label="Search workspace"
               v-model="commandPaletteQuery"
               @keydown.down.prevent="navigateCommandPalette(1)"
               @keydown.up.prevent="navigateCommandPalette(-1)"
@@ -728,14 +712,14 @@
     <div v-if="!authenticated && !authModalOpen" class="auth-check" role="status">Checking your session…</div>
     <!-- Standalone Admin Authentication Modal -->
     <transition name="fade">
-      <div v-if="authModalOpen" class="auth-screen">
-        <div class="auth-card space-y-5">
+      <main v-if="authModalOpen" class="auth-screen">
+        <aside class="auth-brand-panel"><span class="church-mark" aria-hidden="true"></span><h1>Salem Primitive Baptist Church</h1><p>Church administration</p></aside>
+        <div class="auth-panel"><div class="auth-card space-y-5">
 
-          <span class="church-mark auth-mark" aria-hidden="true"></span>
           <div>
-            <h2 class="text-xl font-bold text-slate-900 dark:text-white">Salem PBC</h2>
+            <h2 class="text-xl font-bold text-slate-900 dark:text-white">Sign in</h2>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Sign in to your church administration workspace.
+              Enter your administrator passcode to continue.
             </p>
           </div>
           <div class="space-y-2 text-left">
@@ -748,7 +732,7 @@
               autocomplete="current-password"
               class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-indigo-500"
             />
-            <p v-if="authError" class="text-xs text-rose-500 font-semibold mt-1">{{ authError }}</p>
+            <p v-if="authError" role="alert" class="text-xs text-rose-500 font-semibold mt-1">{{ authError }}</p>
           </div>
           <button
             @click="verifyAndSavePasscode"
@@ -758,8 +742,8 @@
             <span v-if="authVerifying">Verifying...</span>
             <span v-else>Sign in</span>
           </button>
-        </div>
-      </div>
+        </div></div>
+      </main>
     </transition>
 
 
@@ -769,6 +753,7 @@
 <script>
 import { ref, computed, onMounted, onUnmounted, watch, onErrorCaptured, nextTick, defineAsyncComponent } from 'vue';
 import { sendClientError } from './telemetry.js';
+import { dialogFocus } from "./lib/dialog.js";
 import WorkspaceShell from './components/WorkspaceShell.vue';
 import { accessibleDestinations, hasPermission, pageFromPath, pageGroup, pathForPage } from './lib/navigation.js';
 
@@ -929,7 +914,7 @@ try {
 
 if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js?v=14').then((reg) => {
+    navigator.serviceWorker.register('/sw.js?v=18').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
@@ -948,6 +933,7 @@ const TemplateFormPage = defineAsyncComponent(() => import('./features/TemplateF
 const TodayPage = defineAsyncComponent(() => import('./features/TodayPage.vue'));
 
 export default {
+  directives: { dialog: dialogFocus },
   components: { WorkspaceShell, MembersPage, UpcomingPage, TemplatesPage, EventsPage, TasksPage, AnalyticsPage, SettingsPage, FastEntryPage, MemberFormPage, TemplateFormPage, TodayPage },
   setup() {
     // Theme Management (Supports Telegram Dark/Light + System + Manual Toggle)
@@ -2457,8 +2443,8 @@ export default {
         });
         // Match birthdays
         members.value.forEach(m => {
-          if (m.birthday === mmdd && m.isActive !== false) dayEvents.push({ label: `🎂 ${m.name}`, type: 'birthday' });
-          if (m.wedding === mmdd && m.isMarried && m.isActive !== false) dayEvents.push({ label: `💍 ${m.name}`, type: 'wedding' });
+          if (m.birthday === mmdd && m.isActive !== false) dayEvents.push({ label: m.name, type: 'birthday' });
+          if (m.wedding === mmdd && m.isMarried && m.isActive !== false) dayEvents.push({ label: m.name, type: 'wedding' });
         });
 
         days.push({ day: d, dateStr, events: dayEvents });
@@ -2468,6 +2454,7 @@ export default {
 
     const shiftCalendarMonth = (delta) => {
       const d = new Date(calendarMonth.value);
+      d.setDate(1);
       d.setMonth(d.getMonth() + delta);
       calendarMonth.value = d;
     };
@@ -3383,7 +3370,7 @@ export default {
       return name.split(' ').map(n => n[0]).filter(Boolean).join('').substring(0, 2).toUpperCase();
     };
 
-    const avatarColors = ['#4f46e5', '#7c3aed', '#db2777', '#ea580c', '#059669', '#0284c7'];
+    const avatarColors = ['#355e48', '#5d6b50', '#556a72', '#805b46', '#4c6255', '#6d5969'];
     const avatarStyle = (name = '') => {
       let hash = 0;
       for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);

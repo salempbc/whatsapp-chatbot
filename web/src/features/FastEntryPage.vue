@@ -5,35 +5,24 @@ export default {
 };
 </script>
 <template>
-    <main class="space-y-4">
-      <!-- Fast Header -->
-      <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="text-xl">⚡</span>
-            <h2 class="text-xl font-black text-slate-900 dark:text-white tracking-tight">Speed Registration</h2>
-            <span class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold">Fast Mode</span>
-          </div>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Rapid continuous entry for families and attendees</p>
-        </div>
-        <button @click="currentTab = 'members'" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold hover:bg-slate-200 flex items-center justify-center">✕</button>
-      </div>
+    <main class="feature-page editor-page fast-entry-page">
+      <header class="page-heading"><div><h1>Fast registration</h1><p>Add members one after another</p></div><div class="page-actions"><button class="action-secondary" @click="currentTab='members'">Cancel</button></div></header>
 
       <!-- Mode & Session Sticky Bar -->
       <div class="p-3 rounded-2xl bg-gradient-to-r from-amber-500/10 via-indigo-500/10 to-sky-500/10 dark:from-amber-950/30 dark:via-indigo-950/30 dark:to-sky-950/30 border border-amber-300/40 dark:border-amber-700/40 flex items-center justify-between gap-2 shadow-xs">
         <label class="flex items-center gap-2 cursor-pointer select-none">
           <input type="checkbox" v-model="retainHousehold" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500" />
           <span class="text-xs font-bold text-slate-800 dark:text-slate-200">
-            🔗 Retain Family & Address for next member
+             Retain Family & Address for next member
           </span>
         </label>
         <span class="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold border border-slate-200/80 dark:border-slate-700 shadow-2xs whitespace-nowrap">
-          🔥 {{ fastSessionMembers.length }} added
+           {{ fastSessionMembers.length }} added
         </span>
       </div>
 
       <!-- Main Input Card -->
-      <div class="p-4 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
+      <div class="sheet form-sheet">
 
         <!-- Field 1: Full Name with Prefix Shortcuts -->
         <div>
@@ -54,11 +43,11 @@ export default {
           <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Gender *</label>
           <div class="grid grid-cols-2 gap-2">
             <button type="button" @click="fastForm.gender = 'male'" :class="['py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all border', fastForm.gender === 'male' ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700']">
-              <span>👨</span>
+
               <span>Male / புருஷன் / சகோதரர்</span>
             </button>
             <button type="button" @click="fastForm.gender = 'female'" :class="['py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all border', fastForm.gender === 'female' ? 'bg-pink-600 text-white border-pink-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700']">
-              <span>👩</span>
+
               <span>Female / மனைவி / சகோதரி</span>
             </button>
           </div>
@@ -76,8 +65,8 @@ export default {
 
         <!-- Field 3: Family Group Name with Suggestions -->
         <div>
-          <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Family Group Name (Household)</label>
-          <input type="text" v-model="fastForm.familyName" list="fast-existing-families" placeholder="e.g. Paulraj Family" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          <label for="fastentrypage-fastForm-familyName" class="text-xs font-bold text-slate-700 dark:text-slate-300">Family Group Name (Household)</label>
+          <input id="fastentrypage-fastForm-familyName" type="text" v-model="fastForm.familyName" list="fast-existing-families" placeholder="e.g. Paulraj Family" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
           <datalist id="fast-existing-families">
             <option v-for="fn in existingFamilies" :key="fn" :value="fn">{{ fn }}</option>
           </datalist>
@@ -86,26 +75,26 @@ export default {
         <!-- Field 4: Age or Date of Birth -->
         <div class="grid grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60">
           <div>
-            <label class="text-xs font-bold text-slate-700 dark:text-slate-300">⚡ Quick Age</label>
-            <input type="number" v-model="fastForm.ageEstimate" @input="handleAgeEstimateChange" placeholder="e.g. 25" min="0" max="120" class="w-full mt-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            <label for="fastentrypage-fastForm-ageEstimate" class="text-xs font-bold text-slate-700 dark:text-slate-300"> Quick Age</label>
+            <input id="fastentrypage-fastForm-ageEstimate" type="number" v-model="fastForm.ageEstimate" @input="handleAgeEstimateChange" placeholder="e.g. 25" min="0" max="120" class="w-full mt-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-500" />
             <span class="text-[10px] text-slate-400 mt-0.5 block">{{ fastForm.birthYear ? "Approx. birth year: " + fastForm.birthYear : "Does not create a birthday" }}</span>
           </div>
           <div>
-            <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Date of Birth</label>
-            <input type="date" v-model="fastForm.dob" class="w-full mt-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
-            <span class="text-[10px] text-slate-400 mt-0.5 block">{{ fastForm.isChild ? '👶 Child/Youth flag ON' : 'Adult' }}</span>
+            <label for="fastentrypage-fastForm-dob" class="text-xs font-bold text-slate-700 dark:text-slate-300">Date of Birth</label>
+            <input id="fastentrypage-fastForm-dob" type="date" v-model="fastForm.dob" class="w-full mt-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            <span class="text-[10px] text-slate-400 mt-0.5 block">{{ fastForm.isChild ? ' Child/Youth flag ON' : 'Adult' }}</span>
           </div>
         </div>
 
         <!-- Field 5: Contact Phone & Residential Address -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Contact Phone</label>
-            <input type="tel" v-model="fastForm.phone" placeholder="+91 98765 43210" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
+            <label for="fastentrypage-fastForm-phone" class="text-xs font-bold text-slate-700 dark:text-slate-300">Contact Phone</label>
+            <input id="fastentrypage-fastForm-phone" type="tel" v-model="fastForm.phone" placeholder="+91 98765 43210" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
           </div>
           <div>
-            <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Residential Address</label>
-            <input type="text" v-model="fastForm.address" placeholder="e.g. 14 Church St, Salem" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
+            <label for="fastentrypage-fastForm-address" class="text-xs font-bold text-slate-700 dark:text-slate-300">Residential Address</label>
+            <input id="fastentrypage-fastForm-address" type="text" v-model="fastForm.address" placeholder="e.g. 14 Church St, Salem" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
           </div>
         </div>
 
@@ -113,7 +102,7 @@ export default {
         <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
           <label class="flex items-center justify-between cursor-pointer select-none">
             <span class="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-              <span>💍</span>
+
               <span>Married Member</span>
             </span>
             <input type="checkbox" v-model="fastForm.isMarried" class="ios-switch" />
@@ -121,12 +110,12 @@ export default {
 
           <div v-if="fastForm.isMarried" class="grid grid-cols-2 gap-3 mt-3 pt-2 border-t border-slate-100 dark:border-slate-800/80">
             <div>
-              <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Spouse Name</label>
-              <input type="text" v-model="fastForm.spouseName" placeholder="Spouse's Name" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
+              <label for="fastentrypage-fastForm-spouseName" class="text-xs font-bold text-slate-700 dark:text-slate-300">Spouse Name</label>
+              <input id="fastentrypage-fastForm-spouseName" type="text" v-model="fastForm.spouseName" placeholder="Spouse's Name" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
             </div>
             <div>
-              <label class="text-xs font-bold text-slate-700 dark:text-slate-300">Wedding Date</label>
-              <input type="date" v-model="fastForm.weddingDate" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
+              <label for="fastentrypage-fastForm-weddingDate" class="text-xs font-bold text-slate-700 dark:text-slate-300">Wedding Date</label>
+              <input id="fastentrypage-fastForm-weddingDate" type="date" v-model="fastForm.weddingDate" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none" />
             </div>
           </div>
         </div>
@@ -134,13 +123,13 @@ export default {
       </div>
 
       <!-- Action Buttons Bar -->
-      <div class="flex gap-2">
-        <button @click="saveFastMember(true)" class="flex-1 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-sm shadow-md transition-all flex items-center justify-center gap-2" :disabled="fastSaving">
-          <span>⚡</span>
-          <span>{{ fastSaving ? 'Saving...' : 'Save & Add Next (Ctrl+Enter)' }}</span>
+      <div class="form-actions">
+        <button @click="saveFastMember(true)" class="action-primary" :disabled="fastSaving">
+
+          <span>{{ fastSaving ? 'Saving...' : 'Save and add next' }}</span>
         </button>
-        <button @click="saveFastMember(false)" class="px-5 py-3.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-sm shadow-md transition-all" :disabled="fastSaving">
-          <span>💾 Save & Done</span>
+        <button @click="saveFastMember(false)" class="action-secondary" :disabled="fastSaving">
+          <span> Save and finish</span>
         </button>
       </div>
 
@@ -148,7 +137,7 @@ export default {
       <div v-if="fastSessionMembers.length > 0" class="p-3.5 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 space-y-2.5 shadow-sm">
         <div class="flex items-center justify-between">
           <div class="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-            <span>✅</span>
+
             <span>Added in this session ({{ fastSessionMembers.length }})</span>
           </div>
           <span class="text-[11px] text-slate-400">Click to view/edit</span>
