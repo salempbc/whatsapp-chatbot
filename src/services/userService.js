@@ -301,7 +301,7 @@ export const clearAuthorizedUserCache = () => {
  * Retrieve all users (active, pending, suspended, and placeholder invites).
  */
 export const getAllUsers = async () => {
-  const users = await AuthorizedUser.find({}).sort({ createdAt: -1 }).lean().catch(() => []);
+  const users = await AuthorizedUser.find({}).sort({ createdAt: -1 }).lean();
   return users;
 };
 
@@ -559,12 +559,9 @@ export const createInviteToken = async ({
 }) => {
   const token = crypto.randomBytes(12).toString("hex");
   const expires = new Date(Date.now() + hoursValid * 60 * 60 * 1000);
-  const placeholderTid = `pending_invite_${token}`;
+  const placeholderTid = `pending_invite_${crypto.randomBytes(12).toString("hex")}`;
   const resolvedRole = ["superadmin", "admin", "pastor", "staff", "volunteer"].includes(role) ? role : "admin";
-  const resolvedPermissions = {
-    ...getDefaultPermissions(resolvedRole),
-    ...(permissions || {})
-  };
+  const resolvedPermissions = resolveUserPermissions(resolvedRole, permissions);
 
   await AuthorizedUser.create({
     telegramId: placeholderTid,

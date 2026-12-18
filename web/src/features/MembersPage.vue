@@ -10,16 +10,16 @@ export default {
       <header class="page-heading"><div><h1>People</h1><p>{{ totalCount }} members · {{ activeCount }} active · {{ marriedCount }} married</p></div><div class="page-actions"><button class="action-secondary" @click="openImportModal">Import CSV</button><button class="action-primary" @click="openMemberForm()">+ Add member</button></div></header>
       <div class="directory-toolbar sheet">
         <div class="directory-toolbar-top">
-          <div class="seg" aria-label="Directory view"><button :class="{on:memberView==='cards'}" :aria-pressed="memberView==='cards'" @click="memberView='cards'">Members</button><button :class="{on:memberView==='families'}" :aria-pressed="memberView==='families'" @click="memberView='families'; selectedIds=[]; selectMode=false">Households</button></div>
+          <div class="seg" aria-label="Directory view"><button :class="{on:memberView==='cards'}" :aria-pressed="memberView==='cards'" @click="memberView='cards'">Members</button><button :class="{on:memberView==='families'}" :aria-pressed="memberView==='families'" @click="memberView='families'; if(memberFilter==='archived')memberFilter='all'; selectedIds=[]; selectMode=false">Households</button></div>
           <button class="action-secondary" @click="openFastEntry()">Fast entry</button>
         </div>
         <div class="directory-filter">
           <div class="searchbar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input aria-label="Search members" type="search" v-model="search" placeholder="Search name, family, role…" class="flex-1 min-w-0 bg-transparent"/><button v-if="search" @click="search=''" aria-label="Clear search">Clear</button></div>
-          <select v-model="memberFilter" aria-label="Filter members"><option value="active">Active</option><option value="all">All statuses</option><option value="married">Married</option><option value="youth">Youth</option><option value="pastor">Pastors</option></select>
+          <select v-model="memberFilter" aria-label="Filter members" @change="memberFilter==='archived' && (memberView='cards')"><option value="active">Active</option><option value="all">All non-archived</option><option value="inactive">Inactive / other</option><option v-if="can('canDeleteMembers')" value="archived">Archived</option><option value="married">Married</option><option value="youth">Youth</option><option value="pastor">Pastors</option></select>
           <select v-model="sortBy" aria-label="Sort members"><option value="name">Name A–Z</option><option value="birthday">Birthday</option><option value="wedding">Anniversary</option></select>
           <button v-if="memberView==='cards'" class="action-secondary" :aria-pressed="selectMode" @click="selectMode=!selectMode; if(!selectMode) selectedIds=[]">{{ selectMode ? 'Cancel selection' : 'Select members' }}</button>
         </div>
-        <div v-if="selectedIds.length && memberView==='cards'" class="batch-bar" role="status"><strong>{{ selectedIds.length }} selected</strong><button class="action-secondary" @click="selectAll">Select all shown</button><button class="action-secondary" @click="bulkAction('active',true)">Set active</button><button class="action-secondary" @click="bulkAction('active',false)">Set inactive</button><button v-if="can('canDeleteMembers')" class="action-danger" @click="bulkAction('delete',true)">Delete</button><button class="action-secondary" @click="selectedIds=[]">Clear</button></div>
+        <div v-if="selectedIds.length && memberView==='cards'" class="batch-bar" role="status"><strong>{{ selectedIds.length }} selected</strong><button class="action-secondary" @click="selectAll">Select all shown</button><button v-if="memberFilter==='archived' && can('canDeleteMembers')" class="action-secondary" @click="bulkAction('restore',true)">Restore selected</button><button v-if="memberFilter!=='archived'" class="action-secondary" @click="bulkAction('active',true)">Set active</button><button v-if="memberFilter!=='archived'" class="action-secondary" @click="bulkAction('active',false)">Set inactive</button><button v-if="can('canDeleteMembers') && memberFilter!=='archived'" class="action-danger" @click="bulkAction('delete',true)">Archive</button><button class="action-secondary" @click="selectedIds=[]">Clear</button></div>
       </div>
       <!-- Shimmering Skeleton Loader for Member Cards -->
       <div v-if="loading && !filteredMembers.length" class="space-y-2.5">
@@ -47,11 +47,11 @@ export default {
                 <span></span>
               </label>
 
-              <button class="avatar" :style="avatarStyle(m.name)" @click="openMemberForm(m)" :aria-label="'Open ' + m.name">
-                <img v-if="m.photo" :src="photoUrl(m._id)" class="w-full h-full object-cover absolute inset-0" />
-                <span v-if="!m.photo">{{ getInitials(m.name) }}</span>
+              <span class="avatar" :style="avatarStyle(m.name)" aria-hidden="true">
+                <img v-if="m.photo" :src="photoUrl(m._id)" class="w-full h-full object-cover absolute inset-0" alt="" />
+                <span v-if="!m.photo" aria-hidden="true">{{ getInitials(m.name) }}</span>
                 <i class="dot" :class="(m.status === 'active' || (m.isActive !== false && m.status !== 'inactive')) ? 'on' : 'off'"></i>
-              </button>
+              </span>
 
               <button class="flex-1 min-w-0 text-left" @click="openMemberForm(m)">
                 <span class="flex items-center gap-1.5 min-w-0">
@@ -59,14 +59,14 @@ export default {
                   <span v-if="getRoleBadge(m)" :class="['px-1.5 py-px rounded-md font-extrabold text-[9px] uppercase border flex-shrink-0', getRoleBadge(m).class]">{{ getRoleBadge(m).label }}</span>
                 </span>
                 <span class="block text-[12px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                  {{ [m.familyName ? m.familyName + ' family' : '', (m.status === 'active' || (m.isActive !== false && m.status !== 'inactive')) ? '' : 'Inactive'].filter(Boolean).join(' · ') || (m.role || 'Member') }}
+                  {{ [m.familyName ? m.familyName + ' family' : '', (m.status === 'active' || (m.isActive !== false && m.status !== 'inactive')) ? '' : (m.status || 'Inactive')].filter(Boolean).join(' · ') || (m.role || 'Member') }}
                 </span>
               </button>
 
               <span class="member-date"><small>Birthday</small>{{ (m.dob || m.birthday) ? monthDay(m.dob || m.birthday) : '—' }}</span>
               <span class="member-date"><small>Anniversary</small>{{ m.isMarried && (m.weddingDate || m.wedding) ? monthDay(m.weddingDate || m.wedding) : '—' }}</span>
 
-              <button v-if="can('canSendGreetings')" @click="openWishModal(m, 'birthday')" class="action-secondary member-wish" :aria-label="'Prepare wish for ' + m.name" :disabled="selectMode">Wish</button>
+              <button v-if="m.status==='archived' && can('canDeleteMembers')" class="action-secondary" @click="restoreMember(m._id)">Restore</button><button v-else-if="can('canSendGreetings') && m.isActive!==false" @click="openWishModal(m, 'birthday')" class="action-secondary member-wish" :aria-label="'Wish for ' + m.name" :disabled="selectMode">Wish</button>
             </div>
           </div>
         </div>
@@ -111,7 +111,7 @@ export default {
           </div>
           <div class="p-2 rounded-xl bg-white dark:bg-surface-dark border border-slate-100 dark:border-slate-700/50 shadow-xs">
             <div class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Avg. Size</div>
-            <div class="text-lg font-black text-sky-600 dark:text-sky-400 mt-0.5"> {{ householdStats.avgSize }}</div>
+            <div class="text-lg font-black text-sky-700 dark:text-sky-400 mt-0.5"> {{ householdStats.avgSize }}</div>
           </div>
         </div>
 
@@ -124,7 +124,7 @@ export default {
               <div class="flex items-center gap-2">
 
                 <h3 class="font-extrabold text-slate-900 dark:text-white text-base tracking-tight">{{ fam.name }}</h3>
-                <span :class="['px-2.5 py-0.5 rounded-full text-xs font-bold border', fam.isUnassigned ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800' : 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800']">
+                <span :class="['px-2.5 py-0.5 rounded-full text-xs font-bold border', fam.isUnassigned ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800' : 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800']">
                   {{ fam.totalCount }} {{ fam.totalCount === 1 ? 'member' : 'members' }}
                 </span>
               </div>
@@ -136,7 +136,7 @@ export default {
 
             <!-- Header Quick Actions -->
             <div class="flex items-center gap-1.5">
-              <button v-if="!fam.isUnassigned" @click="openFastEntry(fam.name)" class="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors flex items-center gap-1 shadow-xs" title="Rapidly enter members into this family">
+              <button v-if="!fam.isUnassigned" @click="openFastEntry(fam.name)" class="px-2.5 py-1.5 rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-xs font-bold transition-colors flex items-center gap-1 shadow-xs" title="Rapidly enter members into this family">
                 <span> Fast Add</span>
               </button>
               <button v-if="!fam.isUnassigned" @click="addFamilyMember(fam.name)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors flex items-center gap-1" title="Add family member">
@@ -161,7 +161,7 @@ export default {
 
             <!-- Tier 1: Parents / Head of Household & Spouse -->
             <div>
-              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5 flex items-center gap-1">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5 flex items-center gap-1">
 
                 <span>Parents & Household Leads</span>
               </div>
@@ -169,7 +169,7 @@ export default {
 
                 <!-- Head -->
                 <div v-if="fam.head" class="p-3 rounded-xl bg-indigo-50/40 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40 flex items-center justify-between">
-                  <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" @click="openMemberForm(fam.head)">
+                  <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" role="button" tabindex="0" @keydown.enter.prevent="openMemberForm(fam.head)" @keydown.space.prevent="openMemberForm(fam.head)" @click="openMemberForm(fam.head)">
                     <div class="w-9 h-9 rounded-xl font-bold text-white text-xs flex items-center justify-center flex-shrink-0" :style="avatarStyle(fam.head.name)">
                       {{ getInitials(fam.head.name) }}
                     </div>
@@ -186,7 +186,7 @@ export default {
 
                 <!-- Spouse -->
                 <div v-if="fam.spouse" class="p-3 rounded-xl bg-pink-50/40 dark:bg-pink-950/20 border border-pink-100 dark:border-pink-900/40 flex items-center justify-between">
-                  <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" @click="openMemberForm(fam.spouse)">
+                  <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" role="button" tabindex="0" @keydown.enter.prevent="openMemberForm(fam.spouse)" @keydown.space.prevent="openMemberForm(fam.spouse)" @click="openMemberForm(fam.spouse)">
                     <div class="w-9 h-9 rounded-xl font-bold text-white text-xs flex items-center justify-center flex-shrink-0" :style="avatarStyle(fam.spouse.name)">
                       {{ getInitials(fam.spouse.name) }}
                     </div>
@@ -206,7 +206,7 @@ export default {
 
             <!-- Tier 2: Children & Dependents -->
             <div v-if="fam.children && fam.children.length > 0">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5 flex items-center gap-1">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5 flex items-center gap-1">
 
                 <span>Children & Youth ({{ fam.children.length }})</span>
               </div>
@@ -237,7 +237,7 @@ export default {
 
             <!-- Tier 3: Other Household Members / Relatives -->
             <div v-if="fam.others && fam.others.length > 0">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5 flex items-center gap-1">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5 flex items-center gap-1">
 
                 <span>Extended Family & Relatives ({{ fam.others.length }})</span>
               </div>
@@ -262,7 +262,7 @@ export default {
           <!-- Unassigned Members Flat Grid -->
           <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div v-for="fm in fam.allMembers" :key="fm._id" class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between">
-              <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" @click="openMemberForm(fm)">
+              <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" role="button" tabindex="0" @keydown.enter.prevent="openMemberForm(fm)" @keydown.space.prevent="openMemberForm(fm)" @click="openMemberForm(fm)">
                 <div class="w-8 h-8 rounded-xl font-bold text-white text-xs flex items-center justify-center flex-shrink-0" :style="avatarStyle(fm.name)">
                   {{ getInitials(fm.name) }}
                 </div>

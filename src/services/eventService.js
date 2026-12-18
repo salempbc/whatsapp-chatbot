@@ -109,12 +109,12 @@ export const getTodayEvents = async () => {
   const processed = new Set();
 
   for (const m of members) {
-    if ((m.birthday || "").trim() === todayKey) {
+    if (enableBday && (m.birthday || "").trim() === todayKey) {
       birthdays.push(m);
     }
 
     if (
-      (m.wedding || "").trim() === todayKey &&
+      enableWed && (m.wedding || "").trim() === todayKey &&
       m.isMarried &&
       !processed.has(m.name)
     ) {
@@ -322,7 +322,7 @@ export const getTomorrowEvents = async () => {
   });
 
   const birthdays = members.filter(
-    (m) => (m.birthday || "").trim() === tomorrowKey
+    (m) => enableBday && (m.birthday || "").trim() === tomorrowKey
   );
 
   const weddings = [];
@@ -330,7 +330,7 @@ export const getTomorrowEvents = async () => {
 
   for (const m of members) {
     if (
-      (m.wedding || "").trim() === tomorrowKey &&
+      enableWed && (m.wedding || "").trim() === tomorrowKey &&
       m.isMarried &&
       !processed.has(m.name)
     ) {

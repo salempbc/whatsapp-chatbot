@@ -27,14 +27,14 @@ export default {
             <label for="templateformpage-tplForm-category" class="text-xs font-bold text-slate-700 dark:text-slate-300">Category</label>
             <select id="templateformpage-tplForm-category" v-model="tplForm.category" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none">
               <option value="formal">Formal</option>
-              <option value="short">Short</option>
+              <option value="short">Short</option><option value="poetic">Poetic</option>
             </select>
           </div>
         </div>
 
         <div>
           <label for="templateformpage-tplForm-content" class="text-xs font-bold text-slate-700 dark:text-slate-300">Message Content</label>
-          <textarea id="templateformpage-tplForm-content" v-model="tplForm.content" rows="6" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Type template text..."></textarea>
+          <textarea id="templateformpage-tplForm-content" v-model="tplForm.content" maxlength="12000" rows="6" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Type template text..."></textarea>
 
           <div class="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 mt-2 space-y-1.5">
             <span class="font-bold text-slate-800 dark:text-slate-200">Insert personalisation fields</span>

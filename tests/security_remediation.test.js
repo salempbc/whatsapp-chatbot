@@ -348,8 +348,9 @@ test("Phase 2A Security Remediation: Full Verification Suite (All 13 Requirement
     });
     assert.equal(resAvatarTraversal.status, 400, "Path traversal in photo endpoint must return 400 Bad Request");
 
-    const origFindById = Member.findById;
-    Member.findById = (id) => {
+    const origFindOne = Member.findOne;
+    Member.findOne = ({_id:id, isDeleted}) => {
+      assert.deepEqual(isDeleted,{$ne:true});
       if (String(id) === nonExistentId) return Promise.resolve(null);
       return Promise.resolve({
         _id: id,
@@ -372,7 +373,7 @@ test("Phase 2A Security Remediation: Full Verification Suite (All 13 Requirement
     assert.equal(resAvatarBase64.headers.get("content-type"), "image/jpeg");
     assert.equal(resAvatarBase64.headers.get("location"), null, "Photo endpoint must not redirect or leak tokens");
 
-    Member.findById = origFindById;
+    Member.findOne = origFindOne;
     Member.find = origMemberFind;
 
     // -------------------------------------------------------------------------

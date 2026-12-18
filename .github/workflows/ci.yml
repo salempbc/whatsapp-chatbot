@@ -64,9 +64,45 @@ jobs:
       - run: playwright install --with-deps chromium
       - run: python tools/ui-smoke.py
 
+  authenticated:
+    name: Authenticated browser and accessibility audit
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ping:1})'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: pip install playwright==1.62.0
+      - run: playwright install --with-deps chromium
+      - run: python tools/authenticated-audit.py
+        env:
+          AUDIT_STRICT: '1'
+          AUDIT_RESULTS: audit-results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: authenticated-audit-results
+          path: audit-results.json
+          if-no-files-found: ignore
+
   deploy-staging:
     name: Trigger Staging Auto-Deploy
-    needs: [test, browser]
+    needs: [test, browser, authenticated]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:

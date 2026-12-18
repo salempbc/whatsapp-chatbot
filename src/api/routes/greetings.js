@@ -15,7 +15,7 @@ router.get("/upcoming", requirePermission("canSendGreetings"), async (req, res) 
   try {
     const days = req.query.days === undefined ? 30 : Number(req.query.days);
     if (!Number.isInteger(days) || days < 1 || days > 365) return res.status(400).json({error: "Days must be between 1 and 365"});
-    const data = await getUpcomingEvents(days);
+    const data = await getUpcomingEvents(days, { projection: "name role familyName spouseName birthday wedding isMarried" });
     res.json(data);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.status ? err.message : "Greeting request failed" });
@@ -93,10 +93,12 @@ router.post("/actions/preview-wish", requirePermission("canSendGreetings"), asyn
       return res.status(400).json({ error: "Valid memberId is required" });
     }
 
-    const member = await Member.findById(cleanMemberId);
+    const member = await Member.findOne({ _id:cleanMemberId, isDeleted:{$ne:true}, isActive:{$ne:false} });
     if (!member) return res.status(404).json({ error: "Member not found" });
 
     const cleanType = typeof type === "string" ? type.trim() : "birthday";
+    if (!["birthday","wedding"].includes(cleanType)) return res.status(400).json({error:"Invalid greeting type"});
+    if (cleanType === "wedding" && !member.isMarried) return res.status(400).json({error:"No wedding anniversary recorded"});
     const verseObj = await getCanonicalVerse(cleanType, member);
     const templateMsg = await generateTemplateMessage(member, cleanType);
 

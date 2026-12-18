@@ -19,8 +19,8 @@ export default {
       <div class="calendar-weekdays"><span v-for="day in ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']" :key="day">{{ day }}</span></div>
       <div class="calendar-grid">
         <div v-for="(cell,index) in calendarMonthDays" :key="index" class="calendar-cell" :class="{'blank-cell': !cell.day, 'selected-cell': selectedDate===cell.dateStr}">
-          <button v-if="cell.day" class="calendar-day-button" :aria-label="cell.dateStr + ', ' + cell.events.length + ' events'" :aria-pressed="selectedDate===cell.dateStr" @click="selectedDate=cell.dateStr">
-            <span class="calendar-day">{{ cell.day }}</span><span v-if="cell.events.length" class="calendar-count">{{ cell.events.length }} <span class="sr-only">events</span></span>
+          <button v-if="cell.day" class="calendar-day-button"  :aria-pressed="selectedDate===cell.dateStr" @click="selectedDate=cell.dateStr">
+            <span class="calendar-day">{{ cell.day }}</span><span class="sr-only">{{ calendarMonth.toLocaleDateString('en-IN', {month:'long', year:'numeric'}) }}</span><span v-if="cell.events.length" class="calendar-count">{{ cell.events.length }} <span class="sr-only">events</span></span>
             <span v-for="(ev,eIdx) in cell.events.slice(0,2)" :key="eIdx" class="calendar-event" :class="'event-' + ev.type" :title="ev.label">{{ ev.label }}</span>
             <span v-if="cell.events.length>2" class="calendar-more">+{{ cell.events.length - 2 }} more</span>
           </button>
