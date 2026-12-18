@@ -22,6 +22,7 @@ process.env.BOT_TOKEN="000000000:isolated-audit-token";
 process.env.BOT_USERNAME="SPBC_Audit_Test_Bot";
 process.env.GEMINI_API_KEY="";
 delete process.env.WEBAPP_URL;
+for(const k of ["PHOTO_S3_BUCKET","PHOTO_S3_ACCESS_KEY_ID","PHOTO_S3_SECRET_ACCESS_KEY"])delete process.env[k];
 await mongoose.connect("mongodb://127.0.0.1:"+mongoPort+"/"+dbName,{serverSelectionTimeoutMS:7000});
 await Promise.all([Member,Task,ChurchEvent,Template,AuthorizedUser].map(m=>m.init()));
 const today=churchDate();

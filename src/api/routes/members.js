@@ -7,6 +7,7 @@ import { requirePermission } from "../middleware.js";
 import { exportMembersToCSV } from "../../services/exportService.js";
 import { checkDuplicates, archiveMember, restoreMember, validateStatusTransition, mergeMembers } from "../../services/memberService.js";
 import { createRouter } from "../router.js";
+import { readMemberPhoto, storeUploadedPhoto, cleanupOldPhoto } from "../../services/photoStorage.js";
 
 const router = createRouter();
 
@@ -23,104 +24,41 @@ const escapeRegex = (str = "") =>
   String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 
-/* Photo cache to prevent rate-limiting from Telegram getFile */
-const photoCache = new Map();
-const PHOTO_CACHE_TTL = 50 * 60 * 1000;
-const PHOTO_CACHE_MAX = 500;
-
-const prunePhotoCache = () => {
-  const now = Date.now();
-  for (const [key, val] of photoCache) if (now >= val.expires) photoCache.delete(key);
-  while (photoCache.size > PHOTO_CACHE_MAX) {
-    photoCache.delete(photoCache.keys().next().value);
-  }
-};
-
-
-/* Member Photo Proxy (Authenticated avatar serving with strict timeout & size checks) */
+// Only an authorized request can resolve a private portrait. Failed upstream
+// downloads never expose a provider URL, key, token or raw error.
 router.get("/members/:id/photo", requirePermission(["canManageMembers", "canSendGreetings"]), async (req, res) => {
-  const m = await Member.findOne({ _id:req.params.id, isDeleted:{$ne:true}, ...(req.user.role==="superadmin" || req.user.permissions?.canManageMembers ? {} : {isActive:{$ne:false}}) }).catch(() => null);
-  if (!m || !m.photo) return res.status(404).send("No photo");
-
-  // If photo is stored directly as a base64 data URL
-  if (m.photo.startsWith("data:image/")) {
-    const parts = m.photo.split(",");
-    const mimeMatch = parts[0].match(/:(.*?);/);
-    const mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
-    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mime.toLowerCase())) {
-      return res.status(415).send("Unsupported image format");
-    }
-    const imgBuffer = Buffer.from(parts[1], "base64");
-    if (imgBuffer.length > 10 * 1024 * 1024) {
-      return res.status(413).send("Image too large");
-    }
-    res.setHeader("Content-Type", mime);
-    return res.send(imgBuffer);
-  }
-
-  const cached = photoCache.get(m.photo);
-  if (cached && Date.now() < cached.expires) {
-    res.setHeader("Content-Type", cached.contentType || "image/jpeg");
-    return res.send(cached.buffer);
-  }
-
+  const directory = req.user.role==="superadmin" || req.user.permissions?.canManageMembers===true;
+  const greetingOnly = !directory || req.query.purpose==="greeting";
+  const m = await Member.findOne({ _id:req.params.id, isDeleted:{$ne:true},
+    ...(greetingOnly ? {isActive:{$ne:false},photoForGreetings:{$ne:false}} : {}) }).catch(() => null);
+  if (!m?.photo) return res.status(404).send("No photo");
   try {
-    const timeoutSignal = AbortSignal.timeout(6000);
-    const resp = await fetch(
-      `https://api.telegram.org/bot${process.env.BOT_TOKEN}/getFile?file_id=${encodeURIComponent(m.photo)}`,
-      { signal: timeoutSignal }
-    );
-    const data = await resp.json().catch(() => ({}));
-    if (!data.ok || !data.result?.file_path) return res.status(404).send("No photo");
-
-    const filePath = String(data.result.file_path).replace(/\\/g, "/");
-    if (filePath.includes("..")) return res.status(400).send("Invalid file path");
-
-    const url = `https://api.telegram.org/file/bot${process.env.BOT_TOKEN}/${filePath}`;
-    const imgResp = await fetch(url, { signal: timeoutSignal });
-    if (!imgResp.ok) return res.status(404).send("No photo");
-
-    const contentLength = Number(imgResp.headers.get("content-length"));
-    if (contentLength && contentLength > 5 * 1024 * 1024) {
-      return res.status(413).send("Photo exceeds 5MB size limit");
-    }
-
-    const contentType = imgResp.headers.get("content-type") || "image/jpeg";
-    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(contentType.toLowerCase())) {
-      return res.status(415).send("Unsupported upstream image format");
-    }
-
-    const arrayBuffer = await imgResp.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    if (buffer.length > 5 * 1024 * 1024) {
-      return res.status(413).send("Photo exceeds 5MB size limit");
-    }
-
-    photoCache.set(m.photo, { buffer, contentType, expires: Date.now() + PHOTO_CACHE_TTL });
-    prunePhotoCache();
-
-    res.setHeader("Content-Type", contentType);
+    const {buffer,contentType}=await readMemberPhoto(m.photo);
+    res.setHeader("Cache-Control","private, no-store");
+    res.setHeader("Content-Type",contentType);
+    res.setHeader("Content-Disposition", "inline; filename=portrait." + ({"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif"}[contentType]||"jpg"));
     return res.send(buffer);
-  } catch (err) {
-    return res.status(err?.name === "TimeoutError" ? 504 : 502).send("Photo unavailable");
+  }catch(err){
+    return res.status([400,404,413,415,503].includes(err.status)?err.status:502).send("Photo unavailable");
   }
 });
 
-const validPhoto = value => typeof value === "string" && value.length <= 200000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
-
-/* Member Photo Upload */
-router.post("/members/:id/photo", requirePermission("canManageMembers"), express.json({ limit: "256kb" }), async (req, res) => {
-  const { photo } = req.body;
-  if (!validPhoto(photo)) {
-    return res.status(400).json({ error: "Invalid photo payload" });
-  }
-  const m = await Member.findById(req.params.id);
-  if (!m) return res.status(404).json({ error: "Member not found" });
-
-  if ((m.isDeleted || m.status === "archived") && !(req.user.role === "superadmin" || req.user.permissions?.canDeleteMembers)) return res.status(403).json({error:"Archive access requires member archive permission"});
-  m.photo = photo;
-  await m.save();
-  res.json({ success: true, member: m });
+const validPhoto = value => typeof value==="string" && value.length<=200000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+const publicMember=m=>{
+  const obj=m.toObject?m.toObject():m;
+  return {...obj,photo:obj.photo?"stored":""};
+};
+router.post("/members/:id/photo", requirePermission("canManageMembers"), async (req,res)=>{
+  const {photo}=req.body;
+  if(!validPhoto(photo))return res.status(400).json({error:"Invalid photo payload"});
+  const m=await Member.findById(req.params.id);
+  if(!m)return res.status(404).json({error:"Member not found"});
+  if((m.isDeleted||m.status==="archived") && !(req.user.role==="superadmin"||req.user.permissions?.canDeleteMembers))return res.status(403).json({error:"Archive access requires member archive permission"});
+  const previous=m.photo;
+  const stored=await storeUploadedPhoto(photo);
+  try{m.photo=stored;await m.save();}catch(err){await cleanupOldPhoto(stored);throw err;}
+  await cleanupOldPhoto(previous);
+  res.json({success:true,member:publicMember(m)});
 });
 
 /* ========================================================= */
@@ -151,7 +89,7 @@ router.get("/members", requirePermission("canManageMembers"), async (req, res) =
   const normalized = members.map((m) => {
     const isAct = m.status ? m.status === "active" : m.isActive !== false;
     return {
-      ...m,
+      ...publicMember(m),
       isActive: isAct,
       status: m.status || (isAct ? "active" : "inactive")
     };
@@ -170,8 +108,9 @@ router.post("/members/check-duplicate", requirePermission("canManageMembers"), a
 });
 
 const sanitizeMemberPayload = (body = {}) => {
-  const writable = new Set(["name","displayName","gender","phone","address","role","ministry","status","membershipDate","adminNotes","isChild","isPastor","familyName","dob","birthYear","birthday","isMarried","spouseName","spouseGender","spouseId","parentId","weddingDate","wedding","photo","customData"]);
+  const writable = new Set(["name","displayName","gender","phone","address","role","ministry","status","membershipDate","adminNotes","isChild","isPastor","familyName","dob","birthYear","birthday","isMarried","spouseName","spouseGender","spouseId","parentId","weddingDate","wedding","photo","photoForGreetings","customData"]);
   const data = Object.fromEntries(Object.entries(body || {}).filter(([key]) => writable.has(key)));
+  if (data.photoForGreetings !== undefined && typeof data.photoForGreetings !== "boolean") throw Object.assign(new Error("Photo greeting preference must be boolean"),{status:400});
   if (data.status !== undefined && !["active","inactive","transferred","deceased","archived"].includes(data.status)) throw Object.assign(new Error("Invalid member status"), { status:400 });
   for (const field of ["dob","weddingDate","membershipDate"]) {
     const value = data[field];
@@ -248,8 +187,10 @@ router.post("/members", requirePermission("canManageMembers"), async (req, res) 
       });
     }
 
-    const m = await Member.create(cleanData);
-    res.json(m);
+    if(cleanData.photo)cleanData.photo=await storeUploadedPhoto(cleanData.photo);
+    let m;
+    try{m=await Member.create(cleanData);}catch(err){await cleanupOldPhoto(cleanData.photo);throw err;}
+    res.json(publicMember(m));
   } catch (err) {
     console.error("💥 [Member POST Error]:", err);
     if (err.code === 11000) {
@@ -259,7 +200,7 @@ router.post("/members", requirePermission("canManageMembers"), async (req, res) 
       const messages = Object.values(err.errors || {}).map((e) => e.message).join(", ");
       return res.status(400).json({ error: messages || err.message || "Validation failed creating member profile." });
     }
-    res.status(400).json({ error: err.message || "Failed to create member." });
+    res.status(err.status||400).json({ error: err.status ? err.message : "Failed to create member." });
   }
 });
 
@@ -296,9 +237,14 @@ router.put("/members/:id", requirePermission("canManageMembers"), async (req, re
       }
     }
 
-    Object.assign(m, cleanData);
-    await m.save();
-    res.json(m);
+    const previous=m.photo;
+    if(Object.hasOwn(req.body,"photo") && req.body.photo!==previous){
+      cleanData.photo=req.body.photo?await storeUploadedPhoto(req.body.photo):"";
+    }
+    try{Object.assign(m,cleanData);await m.save();}
+    catch(err){if(cleanData.photo!==previous)await cleanupOldPhoto(cleanData.photo);throw err;}
+    if(m.photo!==previous)await cleanupOldPhoto(previous);
+    res.json(publicMember(m));
   } catch (err) {
     console.error("💥 [Member PUT Error]:", err);
     if (err.code === 11000) {
@@ -308,7 +254,7 @@ router.put("/members/:id", requirePermission("canManageMembers"), async (req, re
       const messages = Object.values(err.errors || {}).map((e) => e.message).join(", ");
       return res.status(400).json({ error: messages || err.message || "Validation failed saving member profile." });
     }
-    res.status(400).json({ error: err.message || "Failed to update member." });
+    res.status(err.status||400).json({ error: err.status ? err.message : "Failed to update member." });
   }
 });
 

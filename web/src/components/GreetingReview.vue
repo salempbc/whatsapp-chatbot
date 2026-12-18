@@ -41,6 +41,10 @@ onMounted(reload);
     <p v-else-if="!drafts.length" class="overview-empty">No prepared drafts for today.</p>
     <div v-for="draft in drafts" :key="draft._id" class="greeting-draft">
       <div class="flex flex-wrap justify-between gap-2"><strong>{{ draft.memberName }} · {{ draft.type === 'wedding' ? 'Anniversary' : 'Birthday' }}</strong><span class="text-xs">{{ label(draft) }}</span></div>
+      <div v-if="draft.hasPhoto" class="portrait-preview">
+        <img :src="'/api/members/'+draft.memberId+'/photo?purpose=greeting'" alt="Member portrait" />
+        <div class="flex flex-col gap-2"><a :href="'/api/members/'+draft.memberId+'/photo?purpose=greeting'" download class="action-secondary">Download photo</a><span class="muted text-xs">{{ draft.portraitSentAt ? 'Sent to admin Telegram' : draft.portraitError || 'Photo ready for review' }}</span></div>
+      </div>
       <label :for="'greeting-' + draft._id" class="text-xs">Greeting text</label>
       <textarea :id="'greeting-' + draft._id" v-model="edits[draft._id]" :readonly="finalized(draft)" maxlength="12000" rows="5"></textarea>
       <div class="flex flex-wrap gap-2">

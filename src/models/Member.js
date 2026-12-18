@@ -146,10 +146,12 @@ const memberSchema = new mongoose.Schema(
       index: true
     },
 
-    /* Telegram file_id of the member's photo */
+    /* Private S3 reference, legacy Telegram file ID or compressed data URL. */
     photo: {
       type: String
     },
+
+    photoForGreetings: { type: Boolean, default: true },
 
     customData: {
       type: mongoose.Schema.Types.Mixed,

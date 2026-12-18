@@ -16,7 +16,7 @@ export default {
       <div v-if="!upcomingEvents?.[group.key]?.length" class="empty-state compact"><p>No {{ group.label.toLowerCase() }} in the next 30 days.</p></div>
       <div v-for="(entry,index) in (upcomingEvents?.[group.key] || [])" :key="entry?.member?._id || index" class="greeting-row">
         <span class="date-block" :class="{'is-today': entry.isToday}">{{ entry.isToday ? 'Today' : monthDay(entry.mmdd) || entry.mmdd }}</span>
-        <div class="greeting-person"><strong>{{ entry?.member?.name || 'Member' }}<template v-if="group.type==='wedding' && entry?.member?.spouseName"> &amp; {{ entry.member.spouseName }}</template></strong><small>{{ entry?.member?.role || 'Member' }}</small></div>
+        <img class="celebration-thumb" v-if="entry?.member?.hasPhoto" loading="lazy" :src="photoUrl(entry.member._id)+'?purpose=greeting'" alt="" /><div class="greeting-person"><strong>{{ entry?.member?.name || 'Member' }}<template v-if="group.type==='wedding' && entry?.member?.spouseName"> &amp; {{ entry.member.spouseName }}</template></strong><small>{{ entry?.member?.role || 'Member' }} · {{ entry?.member?.hasPhoto ? 'Photo ready' : 'No greeting photo' }}</small></div>
         <button v-if="entry?.member" class="action-secondary" @click="openWishModal(entry.member, group.type)">Prepare wish</button>
       </div>
     </section>

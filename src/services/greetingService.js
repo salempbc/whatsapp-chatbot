@@ -60,8 +60,7 @@ export const prepareTodayGreetings = async () => {
         originalText: formatted,
         style: "pastoral",
         verseReference: verseObj.reference,
-        verseText: verseObj.text,
-        photo: m.photo || null
+        verseText: verseObj.text
       });
     }
 
@@ -100,8 +99,7 @@ export const prepareTodayGreetings = async () => {
         originalText: formatted,
         style: "pastoral",
         verseReference: verseObj.reference,
-        verseText: verseObj.text,
-        photo: m.photo || null
+        verseText: verseObj.text
       });
     }
 

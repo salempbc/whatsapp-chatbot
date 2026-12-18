@@ -1,5 +1,6 @@
 import Memorial from "../models/Memorial.js";
 import { churchDate, getTodayKey, getTomorrowKey, getTomorrowEvents } from "../services/eventService.js";
+import { sendMorningPortraits } from "../services/portraitGreetingService.js";
 import { prepareTodayGreetings } from "../services/greetingService.js";
 import { reviewSummaryScreen } from "../bot/handlers/review.js";
 import { renderScreen, escapeHtml } from "../bot/ui.js";
@@ -58,6 +59,7 @@ const runMorningJob = async () => {
         escapeHtml(m.name) + (m.relation ? " (" + escapeHtml(m.relation) + ")" : "")).join("\n");
     }
     await renderScreen(bot, adminId, null, summary);
+    await sendMorningPortraits(bot,adminId,preparedLogs);
 
     console.log(`✅ Morning job prepared ${preparedLogs.length} greeting cards for admin review.`);
     return preparedLogs.length;

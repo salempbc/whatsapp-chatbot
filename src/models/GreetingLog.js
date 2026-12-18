@@ -72,6 +72,8 @@ const greetingLogSchema = new mongoose.Schema(
       type: String,
       default: null
     },
+    portraitSentAt: { type: Date, default: null },
+    portraitError: { type: String, default: "" },
     reviewMessageId: {
       type: Number,
       default: null

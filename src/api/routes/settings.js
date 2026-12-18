@@ -4,6 +4,7 @@ import { restartScheduler, getSchedulerStatus } from "../../scheduler/dailyJob.j
 import { verifyBackupIntegrity } from "../../services/backupService.js";
 import { getBotInstance } from "../../bot/index.js";
 import { createRouter } from "../router.js";
+import { photoStorageStatus, testPhotoStorage } from "../../services/photoStorage.js";
 
 const router = createRouter();
 
@@ -22,6 +23,7 @@ router.get("/settings", requirePermission("canEditSettings"), async (req, res) =
   res.json({
     sendTime,
     reminderTime,
+    photoStorageMode: photoStorageStatus(),
     customFields,
     enableBirthdays,
     enableWeddings,
@@ -164,6 +166,11 @@ router.post("/actions/test-gemini", requirePermission("canEditSettings"), async 
   }
 });
 
+
+router.post("/actions/test-photo-storage",requirePermission("canEditSettings"),async(_req,res)=>{
+  try {await testPhotoStorage();res.json({success:true,message:"Blomp upload, readback and cleanup verified."});}
+  catch {res.status(503).json({error:"Blomp verification failed. Check the folder-scoped credentials and bucket configuration."});}
+});
 
 /* Actions */
 router.post("/actions/ping", requirePermission("canEditSettings"), async (req, res) => {

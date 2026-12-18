@@ -1,3 +1,5 @@
+import Member from "../../models/Member.js";
+import { greetingPortraitFilter,sendGreetingPortrait } from "../../services/portraitGreetingService.js";
 import GreetingLog,{GREETING_STATUS as S} from "../../models/GreetingLog.js";
 import { churchDate } from "../../services/eventService.js";
 import { prepareTodayGreetings,regenerateGreeting,markGreetingAsShared,skipGreeting,updateGreetingText } from "../../services/greetingService.js";
@@ -25,6 +27,8 @@ export const reviewItemScreen=async id=>{
     const url="https://api.whatsapp.com/send?text="+encodeURIComponent(g.text);
     rows.push([...(url.length<3000?[{text:"Open WhatsApp",url}]:[]),button("Copy text",`review:copy:${idStr}`)]);
   }
+  const portrait=await Member.exists({...greetingPortraitFilter(g.memberId),photo:{$exists:true,$nin:["",null]}});
+  if(portrait)rows.push([button("Photo and greeting",`review:photo:${idStr}`)]);
   if(!handled(g))rows.push([button("Edit",`review:edit:${idStr}`),button("Change style",`review:style:${idStr}`)],[button("Regenerate",`review:regen:${idStr}`),button("Skip",`review:skip:${idStr}`)],[button("Mark shared",`review:confirmshare:${idStr}`)]);
   rows.push([button("Greetings","review:summary"),menu()]);
   return panel(name(g),[detail("Celebration",g.type==="wedding"?"Anniversary":"Birthday"),detail("Status",label(g)),detail("Style",g.style||"pastoral"),"",(g.text?escapeHtml(g.text):"No text prepared yet.")].join("\n"),rows);
@@ -36,6 +40,7 @@ export const reviewCallbacks={
   "review:summary":async({bot,chatId,messageId,args})=>{clearState(chatId);await renderScreen(bot,chatId,messageId,await reviewSummaryScreen(args[0],args[1]));},
   "review:refresh":async({bot,chatId,messageId})=>{clearState(chatId);await prepareTodayGreetings();await renderScreen(bot,chatId,messageId,await reviewSummaryScreen());},
   "review:item":show,
+  "review:photo":async({bot,chatId,args})=>{const g=await GreetingLog.findById(args[0]);if(!g)return "Greeting unavailable.";try{if(!await sendGreetingPortrait(bot,chatId,g))return "No approved photo available.";}catch{return "Photo unavailable; the greeting text can still be copied."; }},
   "review:copy":async({bot,chatId,args})=>{const g=await GreetingLog.findById(args[0]);if(!g?.text)return "No greeting text.";for(const part of messageParts(g.text))await bot.sendMessage(chatId,part);},
   "review:confirmshare":async({bot,chatId,messageId,args})=>{const g=await active(args[0]);if(!g)return "Greeting already handled or unavailable.";await renderScreen(bot,chatId,messageId,panel("Mark as shared?",escapeHtml(name(g))+"\nOnly confirm after you have sent the message in WhatsApp. This does not send it.",[[button("Confirm shared",`review:share:${g._id}`),button("Back",`review:item:${g._id}`)]]));},
   "review:share":ctx=>change(ctx,markGreetingAsShared),

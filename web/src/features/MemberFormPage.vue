@@ -61,11 +61,16 @@ export default {
         <div>
           <label for="member-photo" class="text-xs font-bold text-slate-700 dark:text-slate-300">Profile photo</label>
           <div class="mt-1 flex items-center gap-3">
-            <div v-if="form.photo" class="w-12 h-12 rounded-xl overflow-hidden border border-indigo-300 flex-shrink-0 bg-slate-100 flex items-center justify-center">
+            <div v-if="form.photo" class="w-20 h-20 rounded-lg overflow-hidden border border-indigo-300 flex-shrink-0 bg-slate-100 flex items-center justify-center">
               <img alt="" :src="form.photo.startsWith('data:image/') ? form.photo : photoUrl(form._id)" class="w-full h-full object-cover" />
             </div>
             <input id="member-photo" type="file" @change="handlePhotoFileInput" accept="image/jpeg,image/png,image/webp" class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-950/60 dark:file:text-indigo-300" />
           </div>
+          <div class="flex flex-wrap items-center gap-3 mt-3">
+            <button v-if="form.photo" type="button" class="action-secondary" @click="form.photo='';">Remove photo</button>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" v-model="form.photoForGreetings" /> Include photo in private birthday and anniversary greetings</label>
+          </div>
+          <p class="muted text-xs mt-2">Upload an approved portrait. Save the profile to apply changes. Photos are never automatically posted to WhatsApp or groups.</p>
         </div>
 
         <div>
