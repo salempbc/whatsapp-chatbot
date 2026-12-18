@@ -6,7 +6,7 @@ import { Readable } from "node:stream";
 import {createPhotoStore,decodePhoto,photoStorageStatus,sendMemberPhoto,PHOTO_PREFIX} from "../src/services/photoStorage.js";
 import {sendGreetingPortrait,portraitCaption,sendMorningPortraits} from "../src/services/portraitGreetingService.js";
 
-const PIXEL="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmR8AAAAASUVORK5CYII=";
+const PIXEL="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGMQKQgAIgYIBQAWTgNRo8kqfgAAAABJRU5ErkJggg==";
 test("Private S3 portraits use opaque folder-scoped references and bounded reads",async()=>{
  const objects=new Map();
  const client={async send(command){

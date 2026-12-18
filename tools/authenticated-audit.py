@@ -99,7 +99,7 @@ def main():
   page.get_by_label("Contact Phone").fill("0000000000")
   page.get_by_role("button",name="Save member").click();page.locator(".people-page").wait_for()
   assert next(m for m in call("/members").json() if m["_id"]==new["_id"])["phone"]=="0000000000"
-  pixel="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmR8AAAAASUVORK5CYII="
+  pixel="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGMQKQgAIgYIBQAWTgNRo8kqfgAAAABJRU5ErkJggg=="
   page.locator(".member-row").filter(has_text="Audit UI New Member").locator("button.text-left").click()
   page.get_by_label("Profile photo").set_input_files({"name":"synthetic.png","mimeType":"image/png","buffer":base64.b64decode(pixel.split(",")[1])})
   page.get_by_role("button",name="Remove photo").wait_for()

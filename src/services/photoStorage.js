@@ -130,7 +130,7 @@ export async function testPhotoStorage(){
   const store=configuredStore();
   if(!store)throw problem("Blomp is not configured.",400);
   // A disposable synthetic pixel; no real member image or name.
-  const pixel=decodePhoto("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmR8AAAAASUVORK5CYII=");
+  const pixel=decodePhoto("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGMQKQgAIgYIBQAWTgNRo8kqfgAAAABJRU5ErkJggg==");
   const ref=await store.put(pixel);
   try{
     const result=await store.get(ref);
