@@ -1,10 +1,8 @@
 import Task from "../../models/Task.js";
 import { createTask, updateTask, toggleTaskPin, getTasksDueTodayOrOverdue, parseQuickAddTask } from "../../services/taskService.js";
-import { renderScreen } from "../ui.js";
+import { renderScreen, escapeHtml, dateKeyboard, isIsoDate } from "../ui.js";
 import { setState, getState, clearState } from "../session.js";
-import { adminOnly } from "../guard.js";
 
-const escapeHtml = (str = "") => str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export const taskListScreen = async () => {
   const tasks = await Task.find({ status: { $in: ["todo", "in_progress", "waiting"] } })
@@ -51,15 +49,8 @@ export const taskListScreen = async () => {
   return { text, keyboard };
 };
 
-export const registerTasks = (bot) => {
-  bot.onText(/\/tasks/, adminOnly(async (msg) => {
-    clearState(msg.chat.id);
-    const screen = await taskListScreen();
-    await renderScreen(bot, msg.chat.id, null, screen);
-  }));
-
-  bot.onText(/\/addtask(?:\s+(.+))?/, adminOnly(async (msg, match) => {
-    clearState(msg.chat.id);
+export const registerTasks = (bot, register) => {
+  register("addtask", async (msg, match) => {
     const inlineInput = (match && match[1]) ? match[1].trim() : "";
     if (inlineInput) {
       // Natural language parser
@@ -84,9 +75,8 @@ export const registerTasks = (bot) => {
       }
     }
 
-    setState(msg.chat.id, { type: "tasks.addTitle", draft: {} });
-    await bot.sendMessage(msg.chat.id, "<b>➕ Add New Task</b>\n\nEnter task title or command (e.g. <i>visit elder tomorrow at 4pm #visitation - bring communion</i>):", { parse_mode: "HTML" });
-  }));
+    await tasksCallbacks["tasks:add:start"]({ bot, chatId: msg.chat.id });
+  });
 };
 
 export const tasksCallbacks = {
@@ -139,24 +129,10 @@ export const tasksCallbacks = {
     await bot.sendMessage(chatId, "<b>➕ Add New Task</b>\n\nEnter task description or title (supports smart tags and dates):", { parse_mode: "HTML" });
     return "Enter task title";
   },
-  "tasks:date": async ({ bot, chatId, args, msg }) => {
-    const dateVal = args[0] === "skip" ? "" : args[0];
+  "tasks:date": async ({ bot, chatId, args, query }) => {
     const state = getState(chatId);
-    if (!state || state.type !== "tasks.addDueDate") return;
-    state.draft.dueDate = dateVal;
-    state.draft.priority = "medium";
-    state.draft.status = "todo";
-
-    try {
-      const created = await createTask(state.draft, msg?.from?.first_name || "Admin");
-      clearState(chatId);
-      await bot.sendMessage(chatId, `✅ <b>Task Created!</b>\n\n<b>${escapeHtml(created.title)}</b>${created.dueDate ? `\n📅 Due: ${created.dueDate}` : ""}`, { parse_mode: "HTML" });
-      const screen = await taskListScreen();
-      await renderScreen(bot, chatId, null, screen);
-    } catch (err) {
-      clearState(chatId);
-      await bot.sendMessage(chatId, `❌ Failed to create task: ${err.message}`);
-    }
+    if (!state || state.type !== "tasks.addDueDate") return "This form expired. Type /tasks add.";
+    return tasksStateHandlers["tasks.addDueDate"]({ bot, chatId, text: args[0] === "skip" ? "/skip" : args[0], state, msg: query });
   }
 };
 
@@ -186,29 +162,11 @@ export const tasksStateHandlers = {
     state.type = "tasks.addDueDate";
     setState(chatId, state);
 
-    const today = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })).toISOString().slice(0, 10);
-    const tom = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const d = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
-    const diff = (7 - d.getDay()) % 7 || 7;
-    d.setDate(d.getDate() + diff);
-    const sun = d.toISOString().slice(0, 10);
-
-    const replyMarkup = {
-      inline_keyboard: [
-        [
-          { text: `📅 Today (${today.slice(5)})`, callback_data: `tasks:date:${today}` },
-          { text: `📅 Tomorrow (${tom.slice(5)})`, callback_data: `tasks:date:${tom}` }
-        ],
-        [
-          { text: `⛪ This Sunday (${sun.slice(5)})`, callback_data: `tasks:date:${sun}` },
-          { text: `⏭️ Skip Due Date`, callback_data: `tasks:date:skip` }
-        ]
-      ]
-    };
+    const replyMarkup = dateKeyboard("tasks:date", { allowSkip: true });
     await bot.sendMessage(chatId, `Task: <b>${escapeHtml(text)}</b>\n\nSelect a due date below or enter <code>YYYY-MM-DD</code> (or send /skip):`, { parse_mode: "HTML", reply_markup: replyMarkup });
   },
   "tasks.addDueDate": async ({ bot, chatId, text, state, msg }) => {
-    if (text !== "/skip" && !/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    if (text !== "/skip" && !isIsoDate(text)) {
       return bot.sendMessage(chatId, "❌ Invalid format. Please enter YYYY-MM-DD or /skip:");
     }
     state.draft.dueDate = text === "/skip" ? "" : text;

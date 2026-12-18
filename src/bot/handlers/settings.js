@@ -1,7 +1,7 @@
 import { getSetting, setSetting } from "../../models/Settings.js";
 import { restartScheduler, triggerNow } from "../../scheduler/dailyJob.js";
 import { renderScreen } from "../ui.js";
-import { setState } from "../session.js";
+import { setState, clearState } from "../session.js";
 import { sendAdminMessage } from "../index.js";
 
 const settingsScreen = async () => {
@@ -23,6 +23,7 @@ const settingsScreen = async () => {
 
 export const settingsCallbacks = {
   "settings:show": async ({ bot, chatId, messageId }) => {
+    clearState(chatId);
     await renderScreen(bot, chatId, messageId, await settingsScreen());
   },
 
@@ -90,6 +91,7 @@ export const settingsStateHandlers = {
 
     await setSetting("sendTime", text);
     await restartScheduler();
+    clearState(chatId);
 
     await bot.sendMessage(chatId, `✅ Morning review dispatch time updated to ${text} IST. Scheduler reloaded.`);
     await renderScreen(bot, chatId, state.messageId, await settingsScreen());

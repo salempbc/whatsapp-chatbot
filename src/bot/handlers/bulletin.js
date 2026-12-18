@@ -1,7 +1,5 @@
 import { generateWeeklyBulletin } from "../../services/bulletinService.js";
 import { renderScreen } from "../ui.js";
-import { clearState } from "../session.js";
-import { adminOnly } from "../guard.js";
 
 export const bulletinScreen = async () => {
   const { htmlText, whatsappUrl, rawWhatsAppText } = await generateWeeklyBulletin();
@@ -20,14 +18,6 @@ export const bulletinScreen = async () => {
     keyboard,
     rawWhatsAppText
   };
-};
-
-export const registerBulletin = (bot) => {
-  bot.onText(/\/bulletin/, adminOnly(async (msg) => {
-    clearState(msg.chat.id);
-    const screen = await bulletinScreen();
-    await renderScreen(bot, msg.chat.id, null, screen);
-  }));
 };
 
 export const bulletinCallbacks = {

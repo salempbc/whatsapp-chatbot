@@ -1,14 +1,6 @@
 import TelegramBot from "node-telegram-bot-api";
 import crypto from "crypto";
-import { registerHome } from "./handlers/home.js";
-import { registerBible } from "./handlers/bible.js";
-import { registerMemorial } from "./handlers/memorial.js";
-import { registerReview } from "./handlers/review.js";
-import { registerEvents } from "./handlers/events.js";
-import { registerTasks } from "./handlers/tasks.js";
-import { registerStats } from "./handlers/stats.js";
-import { registerBulletin } from "./handlers/bulletin.js";
-import { registerUsers } from "./handlers/users.js";
+import { menuCommands } from "./commands.js";
 import { registerRouter } from "./router.js";
 
 let bot;
@@ -61,39 +53,15 @@ export const initTelegram = () => {
   bot.on("error", (err) => console.error("❌ Telegram client error:", err.message));
   bot.on("webhook_error", (err) => console.error("❌ Telegram webhook error:", err.message));
 
-  bot.setMyCommands([
-    { command: "start", description: "Open main menu" },
-    { command: "menu", description: "Open main menu" },
-    { command: "review", description: "Review today's greetings" },
-    { command: "bulletin", description: "Generate weekly church bulletin & announcements" },
-    { command: "events", description: "Browse church events & services" },
-    { command: "addevent", description: "Schedule a church program" },
-    { command: "tasks", description: "Manage administrative tasks" },
-    { command: "addtask", description: "Create an administrative task" },
-    { command: "users", description: "Manage authorized leaders & staff" },
-    { command: "invite", description: "Generate 1-click leader invite link" },
-    { command: "stats", description: "Church demographics & analytics" },
-    { command: "dataquality", description: "Run data quality inspection" },
-    { command: "help", description: "Show interactive administrator guide wizard" },
-    { command: "cancel", description: "Cancel current action" },
-    { command: "bible", description: "Search for a Bible verse" },
-    { command: "addverse", description: "<type> <ref> - Add a custom event verse" },
-    { command: "listverses", description: "List custom event verses" },
-    { command: "addmemorial", description: "<MM-DD> <Name> [, Note] - Add memorial" },
-    { command: "listmemorials", description: "List tracked memorials" },
-    { command: "genwish", description: "<Name> - Preview AI-generated Tamil wish" }
-  ]).catch((err) => console.error("❌ setMyCommands failed:", err.message));
+  // Replace the old global menu; legacy commands still resolve when typed.
+  bot.setMyCommands(menuCommands())
+    .then(() => console.log("Telegram command menu updated"))
+    .catch(err => console.error("Telegram command menu update failed:", err.message));
 
-  registerHome(bot);
-  registerBulletin(bot);
-  registerBible(bot);
-  registerMemorial(bot);
-  registerReview(bot);
-  registerEvents(bot);
-  registerTasks(bot);
-  registerStats(bot);
-  registerUsers(bot);
-  registerRouter(bot);
+  let botUsername = process.env.BOT_USERNAME || "";
+  if (!botUsername) bot.getMe().then(me => { botUsername = me.username; })
+    .catch(err => console.error("Telegram username lookup failed:", err.message));
+  registerRouter(bot, { getBotUsername: () => botUsername });
 
   console.log("🚀 Telegram CMS READY (SPBC 2.1 Admin Engine)");
 };

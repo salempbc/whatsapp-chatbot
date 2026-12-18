@@ -9,7 +9,6 @@ import {
 } from "../../services/greetingService.js";
 import { renderScreen } from "../ui.js";
 import { setState, clearState } from "../session.js";
-import { adminOnly } from "../guard.js";
 
 const escapeHtml = (text = "") => {
   return text
@@ -26,16 +25,16 @@ export const reviewSummaryScreen = async () => {
   const year = Number(new Intl.DateTimeFormat("en-IN", {year:"numeric",timeZone:"Asia/Kolkata"}).format(new Date()));
   const greetings = await GreetingLog.find({ dateKey, year }).sort({ createdAt: 1 });
 
-  let text = `<b>📋 Today's Greeting Review & WhatsApp Prep</b>\n`;
-  text += `<i>Date: ${dateKey} | Authorized Admin Dashboard</i>\n\n`;
+  let text = `<b>Today's greetings</b>\n`;
+  text += `<i>Date: ${dateKey}</i>\n\n`;
 
   if (!greetings.length) {
-    text += `<blockquote>🎉 <b>No celebrations detected for today.</b>\nNo birthdays or anniversaries require review today.</blockquote>`;
+    text += `No drafts available. Prepare today’s greetings to check for celebrations.`;
     return {
       text,
       keyboard: [
-        [{ text: "🔄 Refresh / Scan Today", callback_data: "review:refresh" }],
-        [{ text: "🏠 Return to Dashboard", callback_data: "home:show" }]
+        [{ text: "Prepare drafts", callback_data: "review:refresh" }],
+        [{ text: "Upcoming celebrations", callback_data: "upcoming:show:7" }, { text: "Menu", callback_data: "home:show" }]
       ]
     };
   }
@@ -66,8 +65,8 @@ export const reviewSummaryScreen = async () => {
 
   text += `\n<blockquote>Tap any member below to review, copy, edit, or regenerate their greeting card before sharing to WhatsApp.</blockquote>`;
 
-  rows.push([{ text: "🔄 Refresh List", callback_data: "review:refresh" }]);
-  rows.push([{ text: "🏠 Return to Dashboard", callback_data: "home:show" }]);
+  rows.push([{ text: "Prepare / refresh drafts", callback_data: "review:refresh" }]);
+  rows.push([{ text: "Upcoming celebrations", callback_data: "upcoming:show:7" }, { text: "Menu", callback_data: "home:show" }]);
 
   return { text, keyboard: rows };
 };
@@ -144,15 +143,6 @@ const stylePickerScreen = (logId) => ({
     [{ text: "🔙 Cancel", callback_data: `review:item:${logId}` }]
   ]
 });
-
-export const registerReview = (bot) => {
-  bot.onText(/\/review/, adminOnly(async (msg) => {
-    clearState(msg.chat.id);
-    await prepareTodayGreetings();
-    const screen = await reviewSummaryScreen();
-    await renderScreen(bot, msg.chat.id, null, screen);
-  }));
-};
 
 export const reviewCallbacks = {
   "review:summary": async ({ bot, chatId, messageId }) => {

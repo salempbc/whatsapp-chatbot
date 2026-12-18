@@ -5,12 +5,12 @@ import { verifyBackupIntegrity } from "../../services/backupService.js";
 import { renderScreen } from "../ui.js";
 
 const exportOptionsScreen = () => ({
-  text: "<b>📤 Database Export & Backup</b>\n<i>Download member rosters as CSV or generate a complete database backup.</i>\n\n<blockquote>Choose an export format or backup option:</blockquote>",
+  text: "<b>📤 Database Export & Backup</b>\n<i>Download a member roster or check encrypted backup status.</i>\n\n<blockquote>Choose an export format or backup option:</blockquote>",
   keyboard: [
     [{ text: "✅ Active members only (CSV)", callback_data: "export:run:active" }],
     [{ text: "👥 All members (CSV)",         callback_data: "export:run:all"    }],
     [{ text: "💍 Married couples only (CSV)", callback_data: "export:run:married"}],
-    [{ text: "📦 Full Database Backup (.json.gz)", callback_data: "export:backup" }],
+    [{ text: "Check encrypted backup", callback_data: "export:backup" }],
     [{ text: "🏠 Home",                callback_data: "home:show"         }]
   ]
 });

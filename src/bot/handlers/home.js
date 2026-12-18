@@ -1,185 +1,76 @@
-import { renderScreen } from "../ui.js";
+import { renderScreen, escapeHtml } from "../ui.js";
 import { clearState } from "../session.js";
-import { adminOnly, isAdmin } from "../guard.js";
+import { COMMANDS, canUse } from "../commands.js";
 import { redeemInviteToken } from "../../services/userService.js";
 
 export const HELP_TOPICS = {
-  overview: {
-    title: "📖 Church CMS 2.1 — Administrator Guide",
-    text: `<b>📖 Church CMS 2.1 — Administrator Guide</b>
-<i>Salem Primitive Baptist Church (SPBC)</i>
+  overview: { title: "Administrator Guide", groups: ["general"] },
+  members: { title: "People & memorials", groups: ["members"] },
+  greetings: { title: "Greetings & templates", groups: ["greetings"] },
+  bulletin: { title: "Weekly bulletin", groups: ["bulletin"] },
+  events: { title: "Events & calendar", groups: ["events"] },
+  tasks: { title: "Tasks", groups: ["tasks"] },
+  scripture: { title: "Bible & custom verses", groups: ["scripture"] },
+  system: { title: "Reports, access & settings", groups: ["reports", "settings", "access", "exports"] }
+};
+const available = (user, permission) => user === undefined || canUse(user, permission);
+const btn = (text, callback_data, permission = null) => ({ text, callback_data, permission });
+const visibleRows = (rows, user) => rows.map(row => row.filter(b => available(user, b.permission))
+  .map(({permission: _permission, ...button}) => button)).filter(row => row.length);
+const topicCommands = (topic, user) => Object.entries(COMMANDS).filter(([,spec]) =>
+  !spec.public && !spec.hiddenHelp && HELP_TOPICS[topic].groups.includes(spec.group) && available(user, spec.permission));
 
-Welcome to the SPBC Administration Engine. Select any topic below for instant command syntax, shortcuts, and features:
-
-• <b>👥 Members:</b> Roster management, search, family grouping & lifecycle
-• <b>📋 Greetings:</b> Birthday/anniversary review deck & WhatsApp sharing
-• <b>📜 Bulletin:</b> Weekly bulletin generator with Tamil O.V. BSI Scripture
-• <b>📅 Events:</b> Services, prayer meetings, and monthly calendar
-• <b>📝 Tasks:</b> Administrative follow-ups & Kanban task progress
-• <b>📖 Scripture:</b> Canonical Tamil Bible O.V. BSI verse lookups
-• <b>⚙️ System:</b> Automated backups, demographic analytics & health audits
-
-<i>💡 Tip: Type <code>/help &lt;topic&gt;</code> anytime (e.g., <code>/help members</code> or <code>/help bulletin</code>).</i>`
-  },
-  members: {
-    title: "👥 Members & Directory Guide",
-    text: `<b>👥 Members & Directory Management</b>
-
-<b>Commands & Shortcuts:</b>
-• <code>/find &lt;name or phone&gt;</code>: Search any member instantly. Displays phone, family, and direct [💬 WhatsApp] / [📞 Call] buttons.
-• <code>/members</code>: Complete congregational directory with status filters (Active, Inactive, Transferred, Archived).
-• <b>Household Linking:</b> Members are organized into family units (Head, spouse, and children).
-• <b>Web Dashboard:</b> Supports Excel/CSV bulk import and duplicate profile merging.`
-  },
-  greetings: {
-    title: "📋 Celebrations & WhatsApp Greetings",
-    text: `<b>📋 Celebrations & WhatsApp Greetings</b>
-
-<b>Commands & Shortcuts:</b>
-• <code>/review</code>: Open today's celebration review deck for pending birthdays and anniversaries.
-• <code>/genwish &lt;name&gt;</code>: Preview an AI-generated Tamil Christian prayer blessing.
-• <b>Tamil Scripture Guardrails:</b> All prayer blessings strictly use authentic phrasing faithful to the <b>Tamil Bible Old Version (BSI - பரிசுத்த வேதாகமம் O.V.)</b>.
-• <b>One-Tap WhatsApp:</b> Tap [📲 Open in WhatsApp] to launch WhatsApp with the pre-formatted greeting.`
-  },
-  bulletin: {
-    title: "📜 Weekly Church Bulletin Guide",
-    text: `<b>📜 Weekly Church Bulletin Generator</b>
-
-<b>Commands & Shortcuts:</b>
-• <code>/bulletin</code>: Compiles the weekly SPBC church bulletin with one tap.
-• <b>What's Included:</b>
-  1. Canonical Tamil Bible O.V. BSI meditation verse for the week
-  2. Weekly service timings (Sunday Worship, Wed Bible Study, Fri Fasting Prayer)
-  3. Scheduled church events from calendar
-  4. Upcoming birthdays and wedding anniversaries for the next 7 days
-  5. Announcements
-• <b>One-Tap Share:</b> Tap [📲 Share on WhatsApp] to broadcast to church WhatsApp groups.`
-  },
-  events: {
-    title: "📅 Church Events & Calendar",
-    text: `<b>📅 Church Events & Calendar Guide</b>
-
-<b>Commands & Shortcuts:</b>
-• <code>/events</code>: View scheduled church services, revival meetings, and cottage prayers for the next 30 days.
-• <code>/addevent</code>: Interactive wizard to schedule a new church event with title, date, time, and venue.
-• <code>/calendar</code>: Monthly grid roster tracking member milestones and church services.`
-  },
-  tasks: {
-    title: "📝 Tasks & Follow-up Manager",
-    text: `<b>📝 Administrative Tasks & Follow-ups</b>
-
-<b>Commands & Shortcuts:</b>
-• <code>/tasks</code>: Interactive task list with Kanban status indicators (To-Do, In-Progress, Waiting, Done).
-• <code>/addtask</code>: Quickly create a follow-up task with priority (urgent/high/normal) and due date.
-• <b>Quick Actions:</b> Tap [✅ Done] directly in Telegram to complete tasks without typing.
-• <b>Overdue Tracking:</b> Highlights overdue tasks automatically.`
-  },
-  scripture: {
-    title: "📖 Scripture & Memorials (Tamil O.V. BSI)",
-    text: `<b>📖 Scripture & Memorials (Tamil Bible O.V. BSI)</b>
-
-<b>Commands & Shortcuts:</b>
-• <code>/bible &lt;query&gt;</code>: Search canonical verses from the Tamil Bible Old Version (BSI).
-• <code>/addverse &lt;type&gt; &lt;ref&gt;</code>: Add a custom canonical verse for birthday, wedding, or youth.
-• <code>/listverses</code>: View custom registered event verses.
-• <code>/addmemorial &lt;MM-DD&gt; &lt;Name&gt; [, Note]</code>: Track memorial dates with comforting Tamil O.V. BSI Scripture verses.
-• <code>/listmemorials</code>: Browse tracked family memorials.`
-  },
-  system: {
-    title: "⚙️ System, Backups & Analytics",
-    text: `<b>⚙️ System, Backups & Analytics</b>
-
-<b>Commands & Shortcuts:</b>
-• <code>/backup</code>: Instant full database backup sent directly to Telegram as a downloadable JSON document. 100% free forever.
-• <b>Automated Backup Heartbeat:</b> Runs automatically on the 1st of every month at 06:15 IST.
-• <code>/stats</code>: Church demographic statistics, age distribution visualizer, and gender ratio.
-• <code>/dataquality</code>: Run data integrity audit checking for duplicate names, missing phones, or broken dates.
-• <code>/ping</code>: Verify server responsiveness.
-• <code>/cancel</code>: Abort any active conversational input.`
-  }
+export const helpScreen = (requested = "overview", user) => {
+  const topic = Object.hasOwn(HELP_TOPICS, requested) ? requested : "overview";
+  const entries = topicCommands(topic, user);
+  const commands = entries.map(([name, spec]) =>
+    `<code>${escapeHtml(spec.usage || "/" + name)}</code> — ${escapeHtml(spec.description)}`).join("\n");
+  const keyboard = topic === "overview"
+    ? Object.keys(HELP_TOPICS).filter(key => key !== "overview" && topicCommands(key, user).length)
+      .map(key => [btn(HELP_TOPICS[key].title, `help:topic:${key}`)])
+    : [[btn("All Topics", "help:topic:overview")]];
+  keyboard.push([btn("Menu", "home:show")]);
+  const hint = topic === "overview" ? "\n\nChoose a topic for shortcuts. Use /cancel to leave a form." : "";
+  return { text: `<b>${HELP_TOPICS[topic].title}</b>\n\n${commands || "No commands available for this role."}${hint}`,
+    keyboard: visibleRows(keyboard, user) };
 };
 
-export const helpScreen = (topicKey = "overview") => {
-  const topic = HELP_TOPICS[topicKey] || HELP_TOPICS.overview;
-
-  const keyboard = [
-    [
-      { text: "👥 Members", callback_data: "help:topic:members" },
-      { text: "📋 Greetings", callback_data: "help:topic:greetings" }
-    ],
-    [
-      { text: "📜 Bulletin", callback_data: "help:topic:bulletin" },
-      { text: "📅 Events", callback_data: "help:topic:events" }
-    ],
-    [
-      { text: "📝 Tasks", callback_data: "help:topic:tasks" },
-      { text: "📖 Scripture", callback_data: "help:topic:scripture" }
-    ],
-    [
-      { text: "⚙️ System & Backup", callback_data: "help:topic:system" }
-    ]
-  ];
-
-  if (topicKey !== "overview") {
-    keyboard.push([
-      { text: "🔙 All Topics", callback_data: "help:topic:overview" },
-      { text: "🏠 Return to Dashboard", callback_data: "home:show" }
-    ]);
-  } else {
-    keyboard.push([
-      { text: "🏠 Return to Dashboard", callback_data: "home:show" }
-    ]);
-  }
-
-  return { text: topic.text, keyboard };
-};
-
-export const homeScreen = () => {
+export const homeScreen = user => {
   let webAppUrl = process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_URL || "";
   if (webAppUrl && !webAppUrl.startsWith("http")) webAppUrl = "https://" + webAppUrl;
-
-  const keyboard = [
-    [{ text: "📋 Today's Greeting Review (/review)", callback_data: "review:summary" }],
-    [{ text: "📜 Weekly Church Bulletin (/bulletin)", callback_data: "bulletin:show" }]
+  const rows = [
+    [btn("Today's greetings", "review:summary", "canSendGreetings"), btn("Weekly bulletin", "bulletin:show", "canManageEvents")],
+    [btn("People", "members:list:0:active", "canManageMembers"), btn("Events", "events:list", "canManageEvents")],
+    [btn("Tasks", "tasks:list", "canManageTasks"), btn("Reports", "stats:show", "canViewAnalytics")],
+    [btn("Bible & tools", "home:tools"), btn("Help", "help:topic:overview")]
   ];
-
-  if (webAppUrl && webAppUrl.length > 8) {
-    keyboard.push([{ text: "🌐 Open Web Admin Dashboard", web_app: { url: webAppUrl } }]);
-  }
-
-  keyboard.push(
-    [{ text: "👥 Members", callback_data: "members:list:0:active" }, { text: "📅 Events", callback_data: "events:list" }],
-    [{ text: "📋 Tasks", callback_data: "tasks:list" }, { text: "📊 Analytics", callback_data: "stats:show" }],
-    [{ text: "🗓 Calendar", callback_data: "calendar:show:current" }, { text: "👥 Leaders & Invites", callback_data: "users:list" }],
-    [{ text: "⚙️ Settings", callback_data: "settings:show" }, { text: "❓ Help Wizard (/help)", callback_data: "help:topic:overview" }]
-  );
-
-  return {
-    text: `<b>✝️ Salem Primitive Baptist Church (SPBC)</b>
-<i>Church Operating System 2.1</i>
-
-<blockquote><b>System Mode:</b> 🔒 Private Admin Mode
-<b>Timezone:</b> 🇮🇳 Asia/Kolkata (IST)</blockquote>
-Select an administrative module:`,
-    keyboard
-  };
+  const keyboard = visibleRows(rows, user);
+  if (webAppUrl.startsWith("https://")) keyboard.push([{ text: "Open web workspace", web_app: { url: webAppUrl } }]);
+  return { text: "<b>Salem Primitive Baptist Church</b>\n\nChoose what you need to do.", keyboard };
 };
 
-export const registerHome = (bot) => {
-  const openMenu = adminOnly(async (msg) => {
-    clearState(msg.chat.id);
-    await renderScreen(bot, msg.chat.id, null, homeScreen());
-  });
+export const toolsScreen = user => ({
+  text: "<b>More tools</b>",
+  keyboard: visibleRows([
+    [btn("Bible lookup", "help:topic:scripture", "canSendGreetings"), btn("Upcoming celebrations", "upcoming:show:7", "canSendGreetings")],
+    [btn("Custom verses", "bible:page:1:all", "canSendGreetings"), btn("Memorials", "memorial:page:1", "canManageMembers")],
+    [btn("Templates", "templates:show", "canManageTemplates"), btn("Monthly calendar", "calendar:show:current", "canManageEvents")],
+    [btn("Access & invitations", "users:list", "canManageUsers"), btn("Settings", "settings:show", "canEditSettings")],
+    [btn("Exports & backup status", "export:run", "canExportData")],
+    [btn("Menu", "home:show")]
+  ], user)
+});
 
-  bot.onText(/\/start(?:\s+(.+))?/, async (msg, match) => {
+export const registerHome = (bot, register) => {
+  register("start", async (msg, match, user) => {
     if (msg.chat.type !== "private") return;
     const payload = match[1]?.trim();
     const userId = msg?.from?.id;
 
     // 1. Authorized leader: open menu
-    if (isAdmin(userId)) {
+    if (user) {
       clearState(msg.chat.id);
-      return await renderScreen(bot, msg.chat.id, null, homeScreen());
+      return await renderScreen(bot, msg.chat.id, null, homeScreen(user));
     }
 
     // 2. Invite token redemption: /start invite_<token>
@@ -195,7 +86,7 @@ export const registerHome = (bot) => {
         });
 
         clearState(msg.chat.id);
-        const welcomeText = `🎉 <b>Welcome to Salem PBC!</b>\n\nவணக்கம் <b>${user.name}</b>!\nYour invitation has been accepted. You have been granted <b>${user.role === "staff" ? "Staff" : "Co-Admin"}</b> access to the church bot.\n\nTap below to open the main menu:`;
+        const welcomeText = `🎉 <b>Welcome to Salem PBC!</b>\n\nவணக்கம் <b>${escapeHtml(user.name)}</b>!\nYour invitation has been accepted. You have been granted <b>${user.role === "staff" ? "Staff" : "Co-Admin"}</b> access to the church bot.\n\nTap below to open the main menu:`;
         await bot.sendMessage(msg.chat.id, welcomeText, {
           parse_mode: "HTML",
           reply_markup: {
@@ -206,7 +97,7 @@ export const registerHome = (bot) => {
         if (process.env.ADMIN_ID) {
           await bot.sendMessage(
             process.env.ADMIN_ID,
-            `🔔 <b>New Leader Joined via Invite Link:</b>\n👤 <b>${user.name}</b> (@${user.username || "N/A"})\nRole: <b>${user.role}</b>\nID: <code>${user.telegramId}</code>`,
+            `🔔 <b>New Leader Joined via Invite Link:</b>\n👤 <b>${escapeHtml(user.name)}</b> (@${escapeHtml(user.username || "N/A")})\nRole: <b>${escapeHtml(user.role)}</b>\nID: <code>${user.telegramId}</code>`,
             { parse_mode: "HTML" }
           ).catch(() => {});
         }
@@ -214,7 +105,7 @@ export const registerHome = (bot) => {
       } catch (err) {
         return await bot.sendMessage(
           msg.chat.id,
-          `⚠️ <b>Invalid or Expired Invite Link</b>\n\n${err.message}.\nPlease ask the church administrator to send a fresh invite link.`,
+          `⚠️ <b>Invalid or Expired Invite Link</b>\n\n${escapeHtml(err.message)}.\nPlease ask the church administrator to send a fresh invite link.`,
           { parse_mode: "HTML" }
         );
       }
@@ -222,7 +113,7 @@ export const registerHome = (bot) => {
 
     // 3. Unauthorized visitor: friendly access request prompt
     const name = `${msg.from?.first_name || ""} ${msg.from?.last_name || ""}`.trim() || msg.from?.username || "Friend";
-    const promptText = `✝️ <b>Salem Primitive Baptist Church</b>\n<i>Church Management Bot (SPBC)</i>\n\nவணக்கம் <b>${name}</b>!\nThis bot is restricted to authorized church pastors, leaders, and staff.\n\nIf you are part of church leadership, tap below to request access. The administrator will be notified to approve you with a single tap.`;
+    const promptText = `✝️ <b>Salem Primitive Baptist Church</b>\n<i>Church Management Bot (SPBC)</i>\n\nவணக்கம் <b>${escapeHtml(name)}</b>!\nThis bot is restricted to authorized church pastors, leaders, and staff.\n\nIf you are part of church leadership, tap below to request access. The administrator will be notified to approve you with a single tap.`;
 
     await bot.sendMessage(msg.chat.id, promptText, {
       parse_mode: "HTML",
@@ -234,106 +125,33 @@ export const registerHome = (bot) => {
     });
   });
 
-  bot.onText(/\/menu/, openMenu);
-  bot.onText(/\/(?:admin|dashboard)/, openMenu);
-
-  bot.onText(/\/help(?:\s+(.+))?/, adminOnly(async (msg, match) => {
-    const rawTopic = match[1]?.trim().toLowerCase();
-    let topicKey = "overview";
-    if (rawTopic) {
-      if (rawTopic.includes("mem") || rawTopic.includes("find")) topicKey = "members";
-      else if (rawTopic.includes("greet") || rawTopic.includes("wish") || rawTopic.includes("review")) topicKey = "greetings";
-      else if (rawTopic.includes("bull") || rawTopic.includes("announc")) topicKey = "bulletin";
-      else if (rawTopic.includes("event") || rawTopic.includes("cal")) topicKey = "events";
-      else if (rawTopic.includes("task")) topicKey = "tasks";
-      else if (rawTopic.includes("bib") || rawTopic.includes("vers") || rawTopic.includes("scrip") || rawTopic.includes("memo")) topicKey = "scripture";
-      else if (rawTopic.includes("sys") || rawTopic.includes("back") || rawTopic.includes("stat") || rawTopic.includes("qual")) topicKey = "system";
-    }
-    const screen = helpScreen(topicKey);
-    await renderScreen(bot, msg.chat.id, null, screen);
-  }));
-
-  bot.onText(/\/backup/, adminOnly(async (msg) => {
-    const { exportCallbacks } = await import("./export.js");
-    await exportCallbacks["export:backup"]({ bot, chatId: msg.chat.id, messageId: null });
-  }));
-
-  bot.onText(/\/find(?:\s+(.+))?/, adminOnly(async (msg, match) => {
-    const query = match[1]?.trim();
-    if (!query) {
-      return bot.sendMessage(msg.chat.id, "🔍 <b>Find Member</b>\n\nUsage: <code>/find &lt;name or phone&gt;</code>\nExample: <code>/find David</code> or <code>/find 9876543210</code>", { parse_mode: "HTML" });
-    }
-
-    const { default: Member } = await import("../../models/Member.js");
-
-    const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const members = await Member.find({
-      isDeleted: { $ne: true },
-      $or: [
-        { name: new RegExp(escapeRegex(query), "i") },
-        { phone: new RegExp(escapeRegex(query), "i") },
-        { familyName: new RegExp(escapeRegex(query), "i") }
-      ]
-    }).limit(5);
-
-    if (!members.length) {
-      return bot.sendMessage(msg.chat.id, `❌ No member found matching: "<b>${query}</b>"`, { parse_mode: "HTML" });
-    }
-
-    if (members.length === 1) {
-      const m = members[0];
-      let text = `👤 <b>${m.name}</b> (${m.role || "Member"})\n`;
-      text += `• <b>Status:</b> ${m.status || "active"}\n`;
-      if (m.phone) text += `• <b>Phone:</b> <code>${m.phone}</code>\n`;
-      if (m.familyName) text += `• <b>Family:</b> ${m.familyName}\n`;
-      if (m.birthday) text += `• <b>Birthday:</b> ${m.birthday}\n`;
-      if (m.isMarried && m.spouseName) text += `• <b>Spouse:</b> ${m.spouseName}\n`;
-
-      const keyboard = [];
-      const actionRow = [];
-      if (m.phone) {
-        const cleanPhone = m.phone.replace(/[^0-9]/g, "");
-        actionRow.push({ text: "💬 WhatsApp", url: `https://wa.me/${cleanPhone}` });
-        actionRow.push({ text: "📞 Call", url: `tel:${cleanPhone}` });
-      }
-      if (actionRow.length) keyboard.push(actionRow);
-      keyboard.push([
-        { text: "👤 Full Profile", callback_data: `members:open:${m._id}` },
-        { text: "✏️ Edit", callback_data: `members:edit:${m._id}` }
-      ]);
-      keyboard.push([{ text: "🏠 Return to Dashboard", callback_data: "home:show" }]);
-
-      return renderScreen(bot, msg.chat.id, null, { text, keyboard });
-    }
-
-    let text = `🔍 <b>Search results for "${query}":</b>\nSelect a member:\n`;
-    const keyboard = members.map((m) => [{
-      text: `${m.name} ${m.phone ? `(${m.phone})` : ""}`,
-      callback_data: `members:open:${m._id}`
-    }]);
-    keyboard.push([{ text: "🏠 Return to Dashboard", callback_data: "home:show" }]);
-    return renderScreen(bot, msg.chat.id, null, { text, keyboard });
-  }));
-
-  bot.onText(/^\/ping$/, adminOnly(async (msg) => {
-    await bot.sendMessage(msg.chat.id, "pong");
-  }));
-
-  bot.onText(/\/cancel/, adminOnly(async (msg) => {
-    clearState(msg.chat.id);
-    await bot.sendMessage(msg.chat.id, "✅ Action aborted. Type /menu to return to main dashboard.", { parse_mode: "HTML" });
-  }));
+  register("help", async (msg, match, user) => {
+    const raw = (match[1] || "").trim().toLowerCase();
+    const aliases = { find: "members", memorials: "members", bible: "scripture", verses: "scripture", review: "greetings", templates: "greetings", calendar: "events", reports: "system", stats: "system", backup: "system", settings: "system", users: "system" };
+    await renderScreen(bot, msg.chat.id, null, helpScreen((Object.hasOwn(aliases, raw) ? aliases[raw] : raw) || "overview", user));
+  });
+  register("ping", async msg => bot.sendMessage(msg.chat.id, "pong"));
+  register("cancel", async (msg, _match, user, previousState) => {
+    await renderScreen(bot, msg.chat.id, null, { ...homeScreen(user),
+      text: previousState ? "Action cancelled.\n\n" + homeScreen(user).text : homeScreen(user).text });
+  });
 };
 
 export const homeCallbacks = {
-  "home:show": async ({ bot, chatId, messageId }) => {
-    await renderScreen(bot, chatId, messageId, homeScreen());
+  "home:show": async ({ bot, chatId, messageId, user }) => {
+    clearState(chatId);
+    await renderScreen(bot, chatId, messageId, homeScreen(user));
   },
-  "help:show": async ({ bot, chatId, messageId }) => {
-    await renderScreen(bot, chatId, messageId, helpScreen("overview"));
+  "home:tools": async ({ bot, chatId, messageId, user }) => {
+    clearState(chatId);
+    await renderScreen(bot, chatId, messageId, toolsScreen(user));
   },
-  "help:topic": async ({ bot, chatId, messageId, args }) => {
-    const topic = args[0] || "overview";
-    await renderScreen(bot, chatId, messageId, helpScreen(topic));
+  "help:show": async ({ bot, chatId, messageId, user }) => {
+    clearState(chatId);
+    await renderScreen(bot, chatId, messageId, helpScreen("overview", user));
+  },
+  "help:topic": async ({ bot, chatId, messageId, args, user }) => {
+    clearState(chatId);
+    await renderScreen(bot, chatId, messageId, helpScreen(args[0] || "overview", user));
   }
 };

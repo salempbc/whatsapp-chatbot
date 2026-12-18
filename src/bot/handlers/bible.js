@@ -1,4 +1,4 @@
-import { adminOnly } from "../guard.js";
+import { renderScreen, escapeHtml } from "../ui.js";
 import EventVerse from "../../models/EventVerse.js";
 import Bible from "../../models/Bible.js";
 import Member from "../../models/Member.js";
@@ -112,15 +112,15 @@ export const buildVersesPage = async (type = null, page = 1) => {
     .skip((currentPage - 1) * PAGE_SIZE)
     .limit(PAGE_SIZE);
 
-  let text = `📖 *Custom Verses Collection*` + (type && type !== "all" ? ` (_${type}_)` : ``) + `\n`;
-  text += `_Page ${currentPage} of ${totalPages} (${total} total)_\n\n`;
+  let text = `<b>Custom event verses</b>` + (type && type !== "all" ? ` (${escapeHtml(type)})` : "") + "\n";
+  text += `Page ${currentPage} of ${totalPages} · ${total} verses\n\n`;
 
   if (!verses.length) {
-    text += `_No custom verses found._`;
+    text += "No custom verses.";
   } else {
     verses.forEach((v, i) => {
       const idx = (currentPage - 1) * PAGE_SIZE + i + 1;
-      text += `${idx}. [${v.type}] ${v.reference} \`(ID: ${v._id})\`\n`;
+      text += `${idx}. [${escapeHtml(v.type)}] ${escapeHtml(v.reference)} <code>${v._id}</code>\n`;
     });
   }
 
@@ -137,6 +137,7 @@ export const buildVersesPage = async (type = null, page = 1) => {
     keyboard.push(navRow);
   }
 
+  keyboard.push([{ text: "Tools", callback_data: "home:tools" }]);
   return { text, keyboard };
 };
 
@@ -144,18 +145,12 @@ export const bibleCallbacks = {
   "bible:page": async ({ bot, chatId, messageId, args }) => {
     const page = parseInt(args[0], 10) || 1;
     const type = args[1] && args[1] !== "all" ? args[1] : null;
-    const { text, keyboard } = await buildVersesPage(type, page);
-    await bot.editMessageText(text, {
-      chat_id: chatId,
-      message_id: messageId,
-      parse_mode: "Markdown",
-      reply_markup: { inline_keyboard: keyboard }
-    }).catch(() => {});
+    await renderScreen(bot, chatId, messageId, await buildVersesPage(type, page));
   }
 };
 
-export const registerBible = (bot) => {
-  bot.onText(/^\/addverse\s+(birthday|wedding|youth|elder)\s+(.+)$/i, adminOnly(async (msg, match) => {
+export const registerBible = (bot, register) => {
+  register("addverse", async (msg, match) => {
     const chatId = msg.chat.id;
     const type = match[1].toLowerCase();
     const reference = match[2];
@@ -167,30 +162,25 @@ export const registerBible = (bot) => {
 
     await EventVerse.create({ type, reference });
     await bot.sendMessage(chatId, `✅ Saved custom ${type} verse!\n\n${text}`).catch(() => {});
-  }));
+  });
 
-  bot.onText(/^\/listverses(?:\s+(birthday|wedding|youth|elder))?$/i, adminOnly(async (msg, match) => {
-    const chatId = msg.chat.id;
-    const type = match[1] ? match[1].toLowerCase() : null;
-    const { text, keyboard } = await buildVersesPage(type, 1);
-    const opts = { parse_mode: "Markdown" };
-    if (keyboard.length > 0) opts.reply_markup = { inline_keyboard: keyboard };
-    await bot.sendMessage(chatId, text, opts).catch(() => {});
-  }));
+  register("listverses", async (msg, match) => {
+    await bibleCallbacks["bible:page"]({ bot, chatId: msg.chat.id, args: ["1", match[1]?.toLowerCase() || "all"] });
+  });
 
-  bot.onText(/^\/delverse\s+([a-zA-Z0-9_]+)$/i, adminOnly(async (msg, match) => {
+  register("delverse", async (msg, match) => {
     const chatId = msg.chat.id;
     const id = match[1];
 
     try {
-      await EventVerse.findByIdAndDelete(id);
-      await bot.sendMessage(chatId, "✅ Verse deleted from collection.").catch(() => {});
+      const removed = await EventVerse.findByIdAndDelete(id);
+      await bot.sendMessage(chatId, removed ? "Verse deleted." : "No verse found with that ID.").catch(() => {});
     } catch {
       await bot.sendMessage(chatId, "⚠️ Invalid ID.").catch(() => {});
     }
-  }));
+  });
 
-  bot.onText(/^\/bible(?:\s+(.+))?$/i, adminOnly(async (msg, match) => {
+  register("bible", async (msg, match) => {
     const chatId = msg.chat.id;
     const query = match[1];
 
@@ -250,11 +240,11 @@ export const registerBible = (bot) => {
       console.error(err);
       await bot.sendMessage(chatId, "⚠️ Database error while fetching the verse.");
     }
-  }));
+  });
 
   const escapeRegex = (s) => String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-  bot.onText(/^\/genwish\s+(.+)$/i, adminOnly(async (msg, match) => {
+  register("genwish", async (msg, match) => {
     const chatId = msg.chat.id;
     const searchName = match[1].trim();
 
@@ -278,5 +268,5 @@ export const registerBible = (bot) => {
     } catch (e) {
       await bot.sendMessage(chatId, `⚠️ AI Generation failed: ${e.message}`).catch(() => {});
     }
-  }));
+  });
 };
