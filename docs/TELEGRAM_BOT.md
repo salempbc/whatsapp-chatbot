@@ -1,71 +1,44 @@
-# Telegram Bot Command Inventory & Interaction Architecture
+# SPBC Telegram bot
 
-## 1. Administrative Command List
+The bot is a private church workspace. The slash menu contains ten primary commands. Inline actions use the same handlers as the corresponding slash commands. Help and the home/tools menus use the current user's permissions; the global Telegram slash list is a discovery surface, not an authorization boundary.
 
-All commands require authorization via `src/bot/guard.js`. Non-admin requests are rejected with fail-closed security.
+## Main commands
 
-| Command | Arguments | Description |
-|---|---|---|
-| `/review` | None | Opens the interactive Greeting Review deck for today's celebrants. |
-| `/start` or `/menu` | None | Displays the main administrative dashboard. |
-| `/bible` | `<Reference>` | Queries the canonical Tamil Bible database (e.g. `/bible John 3:16` or `/bible யோவான் 3:16`). |
-| `/addverse` | `<type> <ref>` | Associates a custom Scripture reference with an event (`birthday`, `wedding`, `youth`, `elder`). |
-| `/listverses` | `[type]` | Lists curated custom Scripture verses in the database. |
-| `/delverse` | `<id>` | Removes a custom Scripture reference by ID. |
-| `/events` | None | Displays upcoming scheduled church services, meetings, and programs. |
-| `/addevent` | None | Launches the conversational wizard to register a new church calendar event. |
-| `/tasks` | `[overdue]` | Displays the administrative task queue and overdue items. |
-| `/addtask` | None | Launches the conversational wizard to register a new task. |
-| `/stats` | None | Shows church demographics, membership totals, and activity statistics. |
-| `/dataquality` | None | Runs a real-time data quality audit on member records and displays health score. |
-| `/addmemorial` | `<MM-DD> <Name> [, Note]` | Records a memorial remembrance anniversary. |
-| `/listmemorials` | None | Lists all tracked memorial anniversaries. |
-| `/delmemorial` | `<id>` | Removes a memorial record. |
-| `/genwish` | `<Name>` | Tests and previews an on-demand AI pastoral wish for a specific member. |
-| `/cancel` | None | Resets active conversation state and aborts any ongoing multi-step wizard. |
-| `/help` | None | Displays the comprehensive administrative user manual. |
+| Command | Action |
+|---|---|
+| `/start` | Open the menu, or accept an existing invitation through a start link. |
+| `/review` | Open today's greeting review. Select **Prepare drafts** to scan for today's celebrations. No message is automatically shared. |
+| `/members [name or phone]` | Browse the directory, or search by name, phone, role or family. |
+| `/events [add]` | List upcoming church events or open the event creation form. |
+| `/tasks [add title \| overdue]` | List tasks, enter the creation flow, quick-add with dates/tags, or show due/overdue tasks. |
+| `/bulletin` | Preview the weekly bulletin and manually share it. |
+| `/bible <book chapter:verse>` | Look up a Tamil Bible passage, e.g. `/bible John 3:16`. |
+| `/reports [quality]` | Church statistics or member data-quality checks. |
+| `/help [topic]` | Contextual command reference. |
+| `/cancel` | Cancel current wizard and return to the menu. |
 
----
+## Tools and advanced shortcuts
 
-## 2. Interactive Review Workflow (`/review`)
+The **Bible & tools** submenu links to upcoming celebrations, the monthly calendar, custom verses, memorials, templates, access administration, settings, CSV export and encrypted backup status. Availability follows the user's permissions.
 
-The Greeting Review system is the primary daily interaction surface for church administrators:
+- `/upcoming [7|14|30]`, `/calendar`, `/templates`, `/genwish <name>`
+- `/listverses [birthday|wedding|youth|elder]`, `/addverse <type> <reference>`, `/delverse <id>`
+- `/listmemorials`, `/addmemorial <MM-DD> <name> [, note]`, `/delmemorial <id>`
+- `/users`, `/invite`, `/settings`, `/export`, `/backup`, `/ping`
+- `/skip` advances only optional fields in an active wizard. It does not exit the wizard.
 
-```mermaid
-stateDiagram-v2
-    [*] --> TodayScan: Morning Job (06:00 IST) / /review
-    TodayScan --> SummaryView: Render celebrant list & status badges
-    
-    SummaryView --> DetailView: Tap Celebrant
-    
-    state DetailView {
-        [*] --> PreviewGreeting
-        PreviewGreeting --> CopyMessage: Tap "Show Copyable Text"
-        CopyMessage --> MarkedAsShared: Tap "Mark as Shared" (after WhatsApp paste)
-        PreviewGreeting --> RegenerateAI: Tap "Regenerate"
-        PreviewGreeting --> PickStyle: Tap "Style" (Pastoral / Heartfelt / Short / Formal)
-        PreviewGreeting --> EditText: Tap "Edit Text" (Send new message text)
-        PreviewGreeting --> SkipGreeting: Tap "Skip"
-    }
+Older shortcuts remain valid: `/menu`, `/admin`, `/dashboard`, `/find`, `/addevent`, `/addtask`, `/stats`, `/dataquality`. `/verses` and `/memorials` are convenience aliases. Deleting a verse or memorial requires its actual database ID and the relevant permission.
 
-    DetailView --> SummaryView: Tap "Back to Summary"
-    SummaryView --> [*]: All approved & shared
-```
+The backup command reports encrypted archive verification status, not a raw database download. The greeting review and bulletin open previews; the administrator explicitly confirms sharing through WhatsApp.
 
----
+## Architecture
 
-## 3. Router Callback Namespaces (`src/bot/router.js`)
+- `src/bot/commands.js`: Command inventory, aliases, subcommands, argument validation, menu descriptions, permissions.
+- `src/bot/router.js`: Single message dispatcher. Exact command tokens; private chats and authoritative user permissions enforced on commands, callbacks and wizard responses. Invalid or unknown commands do not clear the current form.
+- `src/bot/handlers/`: Existing callback and state handlers, shared with corresponding commands.
+- `src/bot/handlers/home.js`: Permission-filtered home/tools navigation and generated help.
+- `src/bot/ui.js`: Common edit-in-place renderer and IST date-picker controls.
 
-All inline button taps dispatch through standardized prefixed callback routes:
+The design follows [Telegram's command/menu guidance](https://core.telegram.org/bots/features#commands) and the [Bot API command registration contract](https://core.telegram.org/bots/api#setmycommands). The public `/start` welcome and invitation flow remains available; administrative commands and inline routes are checked separately.
 
-- `review:*` — Greeting review deck navigation, style switches, copy triggers, and status updates.
-- `home:*` — Main menu navigation and help screens.
-- `members:*` — Member roster pagination, profile views, field updates, role picker, family views, and trash restoration.
-- `events:*` — Church event listing, pagination, details, creation, and cancellation.
-- `tasks:*` — Administrative task dashboard, completion toggles, and priority filters.
-- `templates:*` — Template browsing, creation wizards, edits, and deletion confirmations.
-- `calendar:*` — Monthly event calendar view and month navigation (`calendar:show:<MM>`).
-- `upcoming:*` — Forecast of upcoming celebrations for 7, 14, or 30 days (`upcoming:show:<days>`).
-- `settings:*` — Automation toggles (birthdays, weddings) and cron broadcast schedule adjustments.
-- `stats:*` — Real-time demographic, gender, family, and leadership statistics.
-- `settings:*` — Morning dispatch time configuration, manual review scans, and admin ping verification.
+Run `npm test` for mocked command routing, permission, date, search and wizard regression coverage. These tests never operate on live member records or send real Telegram messages.

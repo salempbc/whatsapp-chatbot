@@ -1,4 +1,3 @@
-import { isAdmin, isSuperAdmin, adminOnly } from "../guard.js";
 import { renderScreen } from "../ui.js";
 import {
   getAllUsers,
@@ -6,8 +5,7 @@ import {
   approveUser,
   rejectUser,
   revokeUser,
-  createInviteToken,
-  redeemInviteToken
+  createInviteToken
 } from "../../services/userService.js";
 
 /**
@@ -278,14 +276,3 @@ Tap an action below to grant instant access:`;
 /**
  * Register command listeners for /users and /invite
  */
-export const registerUsers = (bot) => {
-  bot.onText(/\/users/, adminOnly(async (msg) => {
-    const screen = await usersScreen();
-    await renderScreen(bot, msg.chat.id, null, screen);
-  }));
-
-  bot.onText(/\/invite/, adminOnly(async (msg) => {
-    const screen = await inviteScreen(bot);
-    await renderScreen(bot, msg.chat.id, null, screen);
-  }));
-};

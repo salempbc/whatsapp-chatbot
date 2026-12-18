@@ -1,5 +1,5 @@
+import { renderScreen, escapeHtml, isIsoDate } from "../ui.js";
 import Memorial from "../../models/Memorial.js";
-import { adminOnly } from "../guard.js";
 
 export const buildMemorialsPage = async (page = 1) => {
   const PAGE_SIZE = 5;
@@ -11,16 +11,16 @@ export const buildMemorialsPage = async (page = 1) => {
     .skip((currentPage - 1) * PAGE_SIZE)
     .limit(PAGE_SIZE);
 
-  let text = `🕊️ *Memorial Tracker*\n`;
-  text += `_Page ${currentPage} of ${totalPages} (${total} tracked)_\n\n`;
+  let text = "<b>Memorials</b>\n";
+  text += `Page ${currentPage} of ${totalPages} · ${total} records\n\n`;
 
   if (!memorials.length) {
-    text += `_No memorials tracked currently._`;
+    text += "No memorial dates recorded."
   } else {
     memorials.forEach((m) => {
-      text += `*${m.date}* - ${m.name}`;
-      if (m.relation) text += ` (${m.relation})`;
-      text += `\n_ID: ${m._id}_\n\n`;
+      text += `<b>${escapeHtml(m.date)}</b> — ${escapeHtml(m.name)}`;
+      if (m.relation) text += ` (${escapeHtml(m.relation)})`;
+      text += `\n<code>${m._id}</code>\n\n`;
     });
   }
 
@@ -37,56 +37,46 @@ export const buildMemorialsPage = async (page = 1) => {
     keyboard.push(navRow);
   }
 
+  keyboard.push([{ text: "Tools", callback_data: "home:tools" }]);
   return { text, keyboard };
 };
 
 export const memorialCallbacks = {
   "memorial:page": async ({ bot, chatId, messageId, args }) => {
     const page = parseInt(args[0], 10) || 1;
-    const { text, keyboard } = await buildMemorialsPage(page);
-    await bot.editMessageText(text, {
-      chat_id: chatId,
-      message_id: messageId,
-      parse_mode: "Markdown",
-      reply_markup: { inline_keyboard: keyboard }
-    }).catch(() => {});
+    await renderScreen(bot, chatId, messageId, await buildMemorialsPage(page));
   }
 };
 
-export const registerMemorial = (bot) => {
-  bot.onText(/^\/addmemorial\s+(\d{2}-\d{2})\s+([^,]+)(?:,\s*(.+))?$/i, adminOnly(async (msg, match) => {
+export const registerMemorial = (bot, register) => {
+  register("addmemorial", async (msg, match) => {
     const chatId = msg.chat.id;
     const date = match[1];
     const name = match[2].trim();
     const relation = match[3] ? match[3].trim() : "";
+    if (!isIsoDate("2000-" + date) || !name) return bot.sendMessage(chatId, "Enter a valid MM-DD date and name.");
 
     try {
       await Memorial.create({ date, name, relation });
-      let text = `✅ *Memorial Saved*\n\nName: ${name}\nDate: ${date}`;
+      let text = `Memorial saved.\nName: ${name}\nDate: ${date}`;
       if (relation) text += `\nNote: ${relation}`;
-      await bot.sendMessage(chatId, text, { parse_mode: "Markdown" }).catch(() => {});
+      await bot.sendMessage(chatId, text).catch(() => {});
     } catch (err) {
       await bot.sendMessage(chatId, "⚠️ Failed to save memorial.").catch(() => {});
     }
-  }));
+  });
 
-  bot.onText(/^\/listmemorials$/i, adminOnly(async (msg) => {
-    const chatId = msg.chat.id;
-    const { text, keyboard } = await buildMemorialsPage(1);
-    const opts = { parse_mode: "Markdown" };
-    if (keyboard.length > 0) opts.reply_markup = { inline_keyboard: keyboard };
-    await bot.sendMessage(chatId, text, opts).catch(() => {});
-  }));
+  register("listmemorials", async msg => memorialCallbacks["memorial:page"]({ bot, chatId: msg.chat.id, args: ["1"] }));
 
-  bot.onText(/^\/delmemorial\s+([a-zA-Z0-9_]+)$/i, adminOnly(async (msg, match) => {
+  register("delmemorial", async (msg, match) => {
     const chatId = msg.chat.id;
     const id = match[1];
 
     try {
-      await Memorial.findByIdAndDelete(id);
-      await bot.sendMessage(chatId, "✅ Memorial deleted.").catch(() => {});
+      const removed = await Memorial.findByIdAndDelete(id);
+      await bot.sendMessage(chatId, removed ? "Memorial deleted." : "No memorial found with that ID.").catch(() => {});
     } catch {
       await bot.sendMessage(chatId, "⚠️ Invalid ID.").catch(() => {});
     }
-  }));
+  });
 };

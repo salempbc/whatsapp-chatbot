@@ -674,7 +674,7 @@ test("Phase 2A Security Remediation: Full Verification Suite (All 13 Requirement
     ];
 
     const origMemberFindRegex = Member.find;
-    Member.find = () => Promise.resolve([]);
+    Member.find = () => ({ sort() { return this; }, limit() { return Promise.resolve([]); } });
 
     try {
       const mockBot = {

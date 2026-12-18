@@ -1,3 +1,7 @@
+import { churchDate } from "../services/eventService.js";
+
+export const escapeHtml = input => String(input ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 export const PAGE_SIZE = 8;
 export const DOB_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -78,3 +82,23 @@ export const renderScreen = async (bot, chatId, messageId, screen) => {
     }
   }
 };
+
+
+// Date shortcuts always use the church's local day, independent of server timezone.
+export function dateKeyboard(prefix, { allowSkip = false, now = new Date() } = {}) {
+  const today = new Date(churchDate(now).iso + "T00:00:00Z");
+  const offset = days => {
+    const d = new Date(today);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  const option = (label, date) => ({ text: `${label} (${date.slice(5)})`, callback_data: `${prefix}:${date}` });
+  const rows = [[option("Today", offset(0)), option("Tomorrow", offset(1))],
+    [option("Next Sunday", offset((7 - today.getUTCDay()) % 7 || 7))]];
+  if (allowSkip) rows[1].push({ text: "No due date", callback_data: `${prefix}:skip` });
+  rows.push([{ text: "Cancel", callback_data: "home:show" }]);
+  return { inline_keyboard: rows };
+}
+
+export const isIsoDate = text => typeof text === "string" && /^\d{4}-\d{2}-\d{2}$/.test(text) &&
+  !Number.isNaN(Date.parse(text + "T00:00:00Z")) && new Date(text + "T00:00:00Z").toISOString().slice(0, 10) === text;

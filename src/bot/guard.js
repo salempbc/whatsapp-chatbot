@@ -1,3 +1,4 @@
+import { parseCommand } from "./commands.js";
 import { isAuthorizedUser, getAuthoritativeUser, hasUserPermission } from "../services/userService.js";
 
 /**
@@ -43,14 +44,6 @@ export const isSuperAdmin = (id) => {
 /**
  * Higher-order function to protect Telegram bot handlers with admin-level authorization.
  */
-const commandPermissions = {
-  backup: "canExportData", find: "canManageMembers", review: "canSendGreetings",
-  events: "canManageEvents", addevent: "canManageEvents", tasks: "canManageTasks", addtask: "canManageTasks",
-  stats: "canViewAnalytics", dataquality: "canViewAnalytics", users: "canManageUsers", invite: "canManageUsers",
-  addverse: "canManageTemplates", delverse: "canManageTemplates", listverses: "canSendGreetings",
-  bible: "canSendGreetings", genwish: "canSendGreetings", addmemorial: "canManageMembers",
-  listmemorials: "canManageMembers", delmemorial: "canDeleteMembers", bulletin: "canManageEvents"
-};
 export const adminOnly = (fn) => (msg, ...rest) => {
   if (msg?.chat?.type && msg.chat.type !== "private") return;
   const userId = msg?.from?.id;
@@ -62,9 +55,9 @@ export const adminOnly = (fn) => (msg, ...rest) => {
   };
   if (isSuperAdmin(userId)) return invoke();
   if (!isAdmin(userId)) return;
-  const command = msg?.text?.match(/^\/(\w+)/)?.[1];
+  const spec = parseCommand(msg?.text, process.env.BOT_USERNAME || "")?.spec;
   return getAuthoritativeUser(userId).then(user => {
-    if (user && (!commandPermissions[command] || user.permissions?.[commandPermissions[command]] === true)) return invoke();
+    if (user && (!spec?.permission || user.permissions?.[spec.permission] === true)) return invoke();
   }).catch(err => console.error("Bot authorization failed:", err.message));
 };
 

@@ -1,6 +1,6 @@
 import Member from "../../models/Member.js";
 import { findSimilar, softDeleteMember } from "../../services/memberService.js";
-import { PAGE_SIZE, DOB_RE, deriveMMDD, renderScreen } from "../ui.js";
+import { PAGE_SIZE, DOB_RE, deriveMMDD, renderScreen, escapeHtml } from "../ui.js";
 import { getState, setState, clearState } from "../session.js";
 
 /* ================= SCREENS ================= */
@@ -104,7 +104,7 @@ const sendProfile = async (bot, chatId, id) => {
 
 <blockquote><b>🧬 Demographics</b>
 Gender: ${m.gender || "-"}
-Role: ${m.role || "-"}${flags.length ? ` (${flags.join(", ")})` : ""}
+Role: ${escapeHtml(m.role || "-")}${flags.length ? ` (${flags.join(", ")})` : ""}\nPhone: ${escapeHtml(m.phone || "-")}
 
 <b>🎂 Birth Details</b>
 DOB: ${m.dob || "-"}
@@ -141,6 +141,8 @@ Wedding: ${m.weddingDate ? `${m.weddingDate} (${m.wedding})` : "-"}</blockquote>
     [{ text: "🔙 Back", callback_data: "members:list:0" }, { text: "🏠 Home", callback_data: "home:show" }]
   ];
 
+  const phone = String(m.phone || "").replace(/[^0-9]/g, "");
+  if (phone) keyboard.unshift([{ text: "WhatsApp", url: `https://wa.me/${phone}` }]);
   const opts = { reply_markup: { inline_keyboard: keyboard }, parse_mode: "HTML" };
 
   if (m.photo) {
@@ -328,7 +330,7 @@ export const membersCallbacks = {
 
   "members:search": async ({ bot, chatId }) => {
     setState(chatId, { type: "members.search" });
-    await bot.sendMessage(chatId, "Enter name:");
+    await bot.sendMessage(chatId, "Enter a name, phone, role or family. Type /cancel to leave.");
   },
 
   "members:open": async ({ bot, chatId, args }) => {
@@ -472,27 +474,30 @@ export const membersCallbacks = {
 
 const escapeRegex = (s) => String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Both slash search and the directory Search button use the same bounded query.
+export async function searchMembers(bot, chatId, text) {
+  const query = String(text || "").trim();
+  if (!query) return membersCallbacks["members:search"]({ bot, chatId });
+  if (query.length > 120) return bot.sendMessage(chatId, "Enter a search of up to 120 characters.");
+  const rgx = new RegExp(escapeRegex(query), "i");
+  const members = await Member.find({
+    $or: ["name", "phone", "role", "familyName"].map(field => ({ [field]: rgx })),
+    isDeleted: { $ne: true }
+  }).sort({ name: 1 }).limit(11);
+  clearState(chatId);
+  const header = members.length ? `<b>Search: ${escapeHtml(query)}</b>\nSelect a member.` : "No matching members.";
+  const rows = members.slice(0, 10).map(m => [
+    { text: m.name + (m.phone ? ` · ${m.phone}` : ""), callback_data: `members:open:${m._id}` }
+  ]);
+  rows.push([{ text: "Search again", callback_data: "members:search" }, { text: "Directory", callback_data: "members:list:0:active" }]);
+  const textToShow = members.length > 10 ? header + "\nShowing the first 10 results; try a narrower search." : header;
+  await renderScreen(bot, chatId, null, { text: textToShow, keyboard: rows });
+}
+
 /* ================= TEXT-INPUT (STATE) ROUTES ================= */
 
 export const membersStateHandlers = {
-  "members.search": async ({ bot, chatId, text }) => {
-    const rgx = new RegExp(escapeRegex(text), "i");
-    const members = await Member.find({
-      $or: [
-        { name: rgx },
-        { role: rgx },
-        { familyName: rgx }
-      ],
-      isDeleted: { $ne: true }
-    });
-
-    clearState(chatId);
-
-    if (!members.length) return bot.sendMessage(chatId, "❌ No results");
-
-    const rows = members.map((m) => [{ text: m.name, callback_data: `members:open:${m._id}` }]);
-    await bot.sendMessage(chatId, "Results:", { reply_markup: { inline_keyboard: rows } });
-  },
+  "members.search": async ({ bot, chatId, text }) => searchMembers(bot, chatId, text),
 
   "members.addName": async ({ bot, chatId, text }) => {
     const similar = await findSimilar(text);
