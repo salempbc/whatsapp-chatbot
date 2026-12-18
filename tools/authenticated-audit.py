@@ -18,6 +18,7 @@ def expect_ok(response):
  if not response.ok: raise AssertionError(f"{response.request.method} {response.url}: {response.status} {response.text()[:500]}")
  return response
 def audit(page,name,errors):
+ page.evaluate("""async()=>{await document.fonts.ready; await Promise.allSettled(document.getAnimations().filter(a=>a.effect?.getComputedTiming().endTime<1000).map(a=>a.finished));}""")
  page.wait_for_timeout(80)
  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), f"Horizontal overflow: {name}"
  assert not errors, (name,errors)
@@ -26,6 +27,7 @@ def audit(page,name,errors):
  findings.extend({"page":name,**v} for v in result)
  visited.append(name)
  print("AUDITED",name,"violations",[(v["id"],len(v["nodes"])) for v in result],flush=True)
+ if result: print(json.dumps(result),flush=True)
 def main():
  data=ready();base=data["url"]
  threading.Thread(target=lambda: [None for _ in server.stdout],daemon=True).start()

@@ -217,16 +217,16 @@ export default {
         <!-- Filter Tabs & Quick Search -->
         <div class="flex flex-col sm:flex-row gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/60">
           <div class="flex items-center gap-1 text-[11px] font-bold overflow-x-auto pb-1 sm:pb-0">
-            <button @click="userFilter = 'all'" :class="['px-2.5 py-1 rounded-lg transition-all', userFilter === 'all' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
+            <button @click="userFilter = 'all'" :class="['px-2.5 py-1 rounded-lg transition-shadow', userFilter === 'all' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
               All ({{ authorizedUsers.length }})
             </button>
-            <button @click="userFilter = 'active'" :class="['px-2.5 py-1 rounded-lg transition-all', userFilter === 'active' ? 'bg-emerald-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
+            <button @click="userFilter = 'active'" :class="['px-2.5 py-1 rounded-lg transition-shadow', userFilter === 'active' ? 'bg-emerald-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
               Active ({{ activeUsersCount }})
             </button>
-            <button @click="userFilter = 'pending'" :class="['px-2.5 py-1 rounded-lg transition-all', userFilter === 'pending' ? 'bg-sky-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
+            <button @click="userFilter = 'pending'" :class="['px-2.5 py-1 rounded-lg transition-shadow', userFilter === 'pending' ? 'bg-sky-700 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
               Pending ({{ pendingUsersCount }})
             </button>
-            <button @click="userFilter = 'suspended'" :class="['px-2.5 py-1 rounded-lg transition-all', userFilter === 'suspended' ? 'bg-amber-600 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
+            <button @click="userFilter = 'suspended'" :class="['px-2.5 py-1 rounded-lg transition-shadow', userFilter === 'suspended' ? 'bg-amber-800 text-white font-bold shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400']">
               Suspended ({{ suspendedUsersCount }})
             </button>
           </div>
