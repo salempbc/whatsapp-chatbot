@@ -1,5 +1,5 @@
 // Keep only public, versioned build assets. Never cache authenticated content.
-const CACHE_NAME = 'spbc-cms-shell-v17';
+const CACHE_NAME = 'spbc-cms-shell-v18';
 self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.add('/index.html')).catch(() => {}));

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import WorkspaceIcon from './WorkspaceIcon.vue';
+import { dialogFocus as vDialog } from '../lib/dialog.js';
 import { pageGroup, pathForPage } from '../lib/navigation.js';
 const props = defineProps({ page: String, items: Array, user: Object, dark: Boolean, offline: Boolean });
 const emit = defineEmits(['navigate','search','theme','logout']);
@@ -17,11 +18,11 @@ const go = id => { moreOpen.value = false; emit('navigate', id); };
       <a class="workspace-brand" href="/today" @click.prevent="go('today')">
         <span class="church-mark" aria-hidden="true"></span><span><strong>Salem PBC</strong><small>Church administration</small></span>
       </a>
-      <div class="workspace-nav">
+      <nav class="workspace-nav" aria-label="Main navigation">
         <a v-for="item in items" :key="item.id" :href="item.path" :aria-current="pageGroup(page)===item.id ? 'page' : undefined" :class="{ active: pageGroup(page)===item.id }" @click.prevent="go(item.id)">
           <WorkspaceIcon :name="item.icon" /> <span>{{ item.label }}</span>
         </a>
-      </div>
+      </nav>
       <div class="workspace-account">
         <span class="account-avatar">{{ (user?.name || user?.role || 'A').slice(0,1).toUpperCase() }}</span>
         <div class="min-w-0"><strong>{{ user?.name || 'Administrator' }}</strong><small>{{ user?.role }}</small></div>
@@ -45,7 +46,7 @@ const go = id => { moreOpen.value = false; emit('navigate', id); };
       <button @click="moreOpen=!moreOpen" :aria-expanded="moreOpen" :class="{active: moreOpen || !mobileItems.some(item=>pageGroup(page)===item.id)}"><WorkspaceIcon name="more"/><span>More</span></button>
     </nav>
     <div v-if="moreOpen" class="mobile-menu-backdrop" @click.self="moreOpen=false" @keydown.esc="moreOpen=false">
-      <nav class="mobile-menu" aria-label="All destinations"><div class="mobile-menu-head"><strong>Navigation</strong><button @click="moreOpen=false" class="workspace-icon-button" aria-label="Close navigation"><WorkspaceIcon name="close"/></button></div><a v-for="item in items" :key="item.id" :href="item.path" @click.prevent="go(item.id)" :aria-current="pageGroup(page)===item.id?'page':undefined"><WorkspaceIcon :name="item.icon"/>{{ item.label }}</a></nav>
+      <nav class="mobile-menu" role="dialog" aria-modal="true" aria-label="All destinations" v-dialog="() => moreOpen=false"><div class="mobile-menu-head"><strong>Navigation</strong><button @click="moreOpen=false" class="workspace-icon-button" aria-label="Close navigation"><WorkspaceIcon name="close"/></button></div><a v-for="item in items" :key="item.id" :href="item.path" @click.prevent="go(item.id)" :aria-current="pageGroup(page)===item.id?'page':undefined"><WorkspaceIcon :name="item.icon"/>{{ item.label }}</a></nav>
     </div>
   </div>
 </template>

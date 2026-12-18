@@ -5,46 +5,32 @@ export default {
 };
 </script>
 <template>
-    <main class="space-y-4">
-      <!-- Header -->
-      <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <h2 class="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <span>📋</span>
-            <span>Church Tasks & Pastoral Follow-ups</span>
-          </h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">TaskFlow: Subtasks, notes, attachments, priorities & reminders</p>
-        </div>
-        <button @click="openTaskForm()" class="btn-brand px-3.5 py-2 text-xs font-bold shadow-sm flex items-center gap-1.5">
-          <span>➕</span>
-          <span>New Task</span>
-        </button>
-      </div>
-
+    <main class="feature-page tasks-page">
+      <header class="page-heading"><div><h1>Tasks</h1><p>Pastoral follow-ups and administrative work</p></div><button class="action-primary" @click="openTaskForm()">+ New task</button></header>
       <!-- STATS CARDS -->
       <div class="space-y-2">
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div class="task-metrics">
           <!-- Total Tasks -->
-          <div class="p-3.5 rounded-2xl border border-blue-500/20 bg-blue-500/5 dark:bg-blue-500/10 flex flex-col justify-between">
+          <div class="task-stat">
             <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
               <span>Total Tasks</span>
-              <span class="text-blue-500 font-bold">📋</span>
+
             </div>
             <div class="mt-2 text-2xl font-bold text-blue-600 dark:text-blue-400">{{ taskStats.total || 0 }}</div>
           </div>
           <!-- Active Tasks -->
-          <div class="p-3.5 rounded-2xl border border-amber-500/20 bg-amber-500/5 dark:bg-amber-500/10 flex flex-col justify-between">
+          <div class="task-stat">
             <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
               <span>Active</span>
-              <span class="text-amber-500 font-bold">⏳</span>
+              <span class="text-amber-500 font-bold"></span>
             </div>
             <div class="mt-2 text-2xl font-bold text-amber-600 dark:text-amber-400">{{ taskStats.active || 0 }}</div>
           </div>
           <!-- Completed Tasks -->
-          <div class="p-3.5 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 dark:bg-emerald-500/10 flex flex-col justify-between">
+          <div class="task-stat">
             <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
               <span>Completed</span>
-              <span class="text-emerald-500 font-bold">✅</span>
+
             </div>
             <div class="mt-2 flex items-baseline gap-1.5">
               <span class="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{{ taskStats.completed || 0 }}</span>
@@ -52,10 +38,10 @@ export default {
             </div>
           </div>
           <!-- Overdue Tasks -->
-          <div class="p-3.5 rounded-2xl border border-rose-500/20 bg-rose-500/5 dark:bg-rose-500/10 flex flex-col justify-between">
+          <div class="task-stat overdue">
             <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
               <span>Overdue</span>
-              <span class="text-rose-500 font-bold">⚠️</span>
+
             </div>
             <div class="mt-2 text-2xl font-bold text-rose-600 dark:text-rose-400">{{ taskStats.overdue || 0 }}</div>
           </div>
@@ -63,7 +49,7 @@ export default {
 
         <!-- Estimated Time summary -->
         <div v-if="taskStats.totalEstimatedMins > 0" class="px-1 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 font-medium">
-          <span>⏱️ Estimated Time:</span>
+          <span>⏱ Estimated Time:</span>
           <span class="font-bold text-slate-800 dark:text-slate-200">{{ formatEstimate(taskStats.totalEstimatedMins) }}</span>
           <span>·</span>
           <span class="text-emerald-600 dark:text-emerald-400 font-bold">{{ formatEstimate(taskStats.completedEstimatedMins) }} completed</span>
@@ -73,11 +59,11 @@ export default {
       <!-- PROGRESS BAR -->
       <div v-if="taskStats.total > 0" class="p-3 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 space-y-1.5 shadow-sm">
         <div class="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden">
-          <div class="bg-gradient-to-r from-indigo-500 to-emerald-500 h-2.5 rounded-full transition-all duration-300" :style="{ width: progressPercentage + '%' }"></div>
+          <div class="bg-brand-600 h-2.5 rounded-full transition-all duration-300" :style="{ width: progressPercentage + '%' }"></div>
         </div>
         <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
           <span v-if="taskStats.total > 0 && taskStats.completed === taskStats.total" class="text-emerald-500 font-bold">
-            ✓ All tasks complete! Outstanding work.
+             All tasks complete! Outstanding work.
           </span>
           <span v-else>
             <span class="font-bold text-slate-800 dark:text-slate-200">{{ progressPercentage }}% complete</span>
@@ -85,21 +71,21 @@ export default {
             <span>{{ taskStats.completed }}/{{ taskStats.total }} tasks done</span>
           </span>
           <span v-if="taskStats.overdue > 0" class="text-rose-500 font-bold flex items-center gap-1">
-            <span>⚠️</span>
+
             <span>{{ taskStats.overdue }} overdue</span>
           </span>
         </div>
       </div>
 
       <!-- SMART QUICK ADD (NLP) -->
-      <div class="p-3.5 rounded-2xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 shadow-sm space-y-2.5">
+      <div class="sheet quick-add">
         <div class="flex items-center gap-2">
-          <span class="text-base text-indigo-500">⚡</span>
+
           <input
             type="text"
             v-model="quickAddText"
             @keyup.enter="executeQuickAdd"
-            placeholder="Quick add: &quot;visit Brother Thomas tomorrow at 4pm #visitation - bring communion&quot;"
+            aria-label="Quick add task" placeholder="Describe a task, with date or #tag"
             class="flex-1 min-w-0 text-xs sm:text-sm bg-transparent border-none outline-none text-slate-900 dark:text-white placeholder:text-slate-400"
           />
           <button
@@ -107,7 +93,7 @@ export default {
             :disabled="quickAddSubmitting || !quickAddText.trim()"
             class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1 shadow-sm transition-all flex-shrink-0"
           >
-            <span>➕</span>
+
             <span>Add</span>
           </button>
         </div>
@@ -132,7 +118,7 @@ export default {
       </div>
 
       <!-- FILTER & SEARCH BAR -->
-      <div class="space-y-2">
+      <div class="sheet task-toolbar">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <!-- Status Pills -->
           <div class="flex items-center gap-1 text-xs font-semibold">
@@ -152,15 +138,15 @@ export default {
 
           <!-- Sort and Priority Selects -->
           <div class="flex items-center gap-1.5 text-xs">
-            <select v-model="taskPriorityFilter" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold focus:outline-none">
+            <select v-model="taskPriorityFilter" aria-label="Filter task priority" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold focus:outline-none">
               <option value="all">All Priorities</option>
-              <option value="urgent">🔴 Urgent</option>
-              <option value="high">🟠 High</option>
-              <option value="medium">🟡 Medium</option>
-              <option value="low">🟢 Low</option>
+              <option value="urgent"> Urgent</option>
+              <option value="high"> High</option>
+              <option value="medium"> Medium</option>
+              <option value="low"> Low</option>
             </select>
 
-            <select v-model="taskSortField" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold focus:outline-none">
+            <select v-model="taskSortField" aria-label="Sort tasks" class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold focus:outline-none">
               <option value="manual">Sort: Manual</option>
               <option value="dueDate">Sort: Due Date</option>
               <option value="priority">Sort: Priority</option>
@@ -175,11 +161,11 @@ export default {
           <div class="relative flex-1 min-w-[180px]">
             <input
               type="text"
-              v-model="taskSearch"
-              placeholder="🔍 Search tasks, descriptions, assignees..."
+              v-model="taskSearch" aria-label="Search tasks"
+              placeholder=" Search tasks, descriptions, assignees..."
               class="w-full pl-3 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/80 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
             />
-            <button v-if="taskSearch" @click="taskSearch = ''" class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 text-xs">✕</button>
+            <button v-if="taskSearch" @click="taskSearch = ''" class="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 text-xs">Clear</button>
           </div>
 
           <!-- Tag Pills -->
@@ -206,7 +192,7 @@ export default {
       <div v-if="selectedTaskIds.length > 0" class="p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex items-center gap-2">
           <span class="font-bold text-indigo-700 dark:text-indigo-300">
-            ✓ {{ selectedTaskIds.length }} task(s) selected
+             {{ selectedTaskIds.length }} task(s) selected
           </span>
           <button @click="selectAllFilteredTasks" class="text-indigo-600 dark:text-indigo-400 underline font-semibold">
             {{ selectedTaskIds.length === filteredTasks.length ? 'Deselect All' : 'Select All (' + filteredTasks.length + ')' }}
@@ -215,42 +201,40 @@ export default {
 
         <div class="flex items-center gap-1.5">
           <button @click="executeTaskBulkAction('complete')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shadow-sm">
-            <span>✅</span>
+
             <span>Mark Complete</span>
           </button>
           <button @click="executeTaskBulkAction('priority', 'urgent')" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1 shadow-sm">
-            <span>🔴</span>
+
             <span>Set Urgent</span>
           </button>
           <button @click="executeTaskBulkAction('delete')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 font-bold text-xs">
-            <span>🗑</span>
+
             <span>Delete</span>
           </button>
           <button @click="clearSelectedTasks" class="px-2 py-1 text-slate-400 hover:text-slate-600 font-semibold">
-            ✕ Cancel
+             Cancel
           </button>
         </div>
       </div>
 
       <!-- TASK LIST -->
       <div v-if="filteredTasks.length === 0" class="text-center py-12 px-6 rounded-3xl bg-white dark:bg-surface-dark border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-        <div class="w-16 h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center text-3xl shadow-inner">
-          {{ taskSearch ? '🔍' : '🎉' }}
-        </div>
+
         <div>
           <h4 class="text-base font-bold text-slate-800 dark:text-slate-100">
-            {{ taskSearch ? 'No tasks match your filter' : 'All Ministry Tasks Up To Date!' }}
+            {{ taskSearch ? 'No tasks match your filter' : 'No tasks in this view' }}
           </h4>
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs mx-auto">
-            {{ taskSearch ? `No tasks found matching "${taskSearch}". Try searching for another keyword or tag.` : 'There are no pending pastoral follow-ups or administrative items right now. Excellent work!' }}
+            {{ taskSearch ? `No tasks found matching "${taskSearch}". Try searching for another keyword or tag.` : 'Create a task to organise your next follow-up or administrative action.' }}
           </p>
         </div>
         <div class="flex items-center justify-center gap-2 pt-1">
           <button v-if="taskSearch" @click="taskSearch = ''" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all">
-            ✕ Clear Search
+             Clear Search
           </button>
           <button @click="openTaskForm()" class="btn-brand px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 shadow-md">
-            <span>➕</span>
+
             <span>Create Task</span>
           </button>
         </div>
@@ -295,9 +279,7 @@ export default {
                   @click="toggleTaskPinAction(t)"
                   :class="['px-1.5 py-0.5 rounded text-[11px] font-bold transition-all', t.pinned ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' : 'text-slate-400 hover:text-amber-500']"
                   :title="t.pinned ? 'Pinned to top (Click to unpin)' : 'Click to pin to top'"
-                >
-                  📌
-                </button>
+                >{{ t.pinned ? "Unpin" : "Pin" }}</button>
 
                 <!-- Title -->
                 <span :class="['font-bold text-sm sm:text-base leading-snug', (t.status === 'completed' || t.completed) ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-white']">
@@ -311,12 +293,12 @@ export default {
 
                 <!-- Recurring Badge -->
                 <span v-if="t.recurring && t.recurring !== 'none'" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/50">
-                  🔁 {{ t.recurring }}
+                   {{ t.recurring }}
                 </span>
 
                 <!-- Estimated Time Badge -->
                 <span v-if="t.estimatedTime > 0" class="px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                  ⏱️ {{ formatEstimate(t.estimatedTime) }}
+                  ⏱ {{ formatEstimate(t.estimatedTime) }}
                 </span>
               </div>
 
@@ -332,7 +314,7 @@ export default {
 
                 <!-- Assignee -->
                 <span v-if="t.assignee" class="flex items-center gap-1 font-medium">
-                  <span>👤</span>
+
                   <span>{{ t.assignee }}</span>
                 </span>
 
@@ -351,8 +333,8 @@ export default {
 
             <!-- Card Action Buttons -->
             <div class="flex items-center gap-1 flex-shrink-0">
-              <button @click="openTaskForm(t)" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs" title="Edit Task">✏️</button>
-              <button @click="deleteTask(t._id)" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs" title="Delete Task">🗑</button>
+              <button @click="openTaskForm(t)" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs" title="Edit Task">Edit</button>
+              <button @click="deleteTask(t._id)" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs" title="Delete Task">Delete</button>
             </div>
           </div>
 
@@ -363,7 +345,7 @@ export default {
               @click="toggleSubtasksExpanded(t._id)"
               class="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 text-slate-700 dark:text-slate-300 flex items-center gap-1.5 transition-colors"
             >
-              <span>☑️</span>
+
               <span>Subtasks ({{ (t.subtasks || []).filter(s => s.done).length }}/{{ (t.subtasks || []).length }})</span>
               <span>{{ expandedSubtasks[t._id] ? '▲' : '▼' }}</span>
             </button>
@@ -373,7 +355,7 @@ export default {
               @click="toggleNotesExpanded(t._id)"
               class="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 text-slate-700 dark:text-slate-300 flex items-center gap-1.5 transition-colors"
             >
-              <span>💬</span>
+
               <span>Notes ({{ (t.notes || []).length }})</span>
               <span>{{ expandedNotes[t._id] ? '▲' : '▼' }}</span>
             </button>
@@ -383,7 +365,7 @@ export default {
               @click="toggleAttachmentsExpanded(t._id)"
               class="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 text-slate-700 dark:text-slate-300 flex items-center gap-1.5 transition-colors"
             >
-              <span>📎</span>
+
               <span>Files ({{ (t.attachments || []).length }})</span>
               <span>{{ expandedAttachments[t._id] ? '▲' : '▼' }}</span>
             </button>
@@ -417,7 +399,7 @@ export default {
                   <input type="checkbox" :checked="sub.done" @change="toggleSubtaskAction(t, sub)" class="rounded text-indigo-600 border-slate-300 dark:border-slate-600 focus:ring-indigo-500 cursor-pointer" />
                   <span :class="['truncate', sub.done ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-200']">{{ sub.text }}</span>
                 </label>
-                <button @click="deleteSubtaskAction(t, sub)" class="text-slate-400 hover:text-rose-500 text-xs px-1">✕</button>
+                <button @click="deleteSubtaskAction(t, sub)" class="text-slate-400 hover:text-rose-500 text-xs px-1">Remove</button>
               </div>
             </div>
 
@@ -448,8 +430,8 @@ export default {
             <div class="space-y-2">
               <div v-for="n in (t.notes || [])" :key="n._id" class="p-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-xs space-y-1">
                 <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
-                  <span>👤 {{ n.author || 'Admin' }} · {{ new Date(n.createdAt || Date.now()).toLocaleDateString() }}</span>
-                  <button @click="deleteNoteAction(t, n)" class="text-slate-400 hover:text-rose-500 text-xs">✕</button>
+                  <span> {{ n.author || 'Admin' }} · {{ new Date(n.createdAt || Date.now()).toLocaleDateString() }}</span>
+                  <button @click="deleteNoteAction(t, n)" class="text-slate-400 hover:text-rose-500 text-xs">Remove</button>
                 </div>
                 <p class="text-slate-800 dark:text-slate-200 whitespace-pre-line leading-relaxed">{{ n.text }}</p>
               </div>
@@ -475,7 +457,7 @@ export default {
             <div class="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300">
               <span>Attached Documents & Photos</span>
               <label class="px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] cursor-pointer shadow-sm">
-                <span>📎 Upload File</span>
+                <span> Upload File</span>
                 <input type="file" @change="handleTaskAttachmentUpload(t, $event)" class="hidden" />
               </label>
             </div>
@@ -488,11 +470,11 @@ export default {
             <div class="space-y-1.5">
               <div v-for="att in (t.attachments || [])" :key="att._id" class="flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-xs">
                 <a :href="att.data" :download="att.filename" class="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 hover:underline truncate">
-                  <span>📄</span>
+
                   <span class="truncate font-medium">{{ att.filename }}</span>
                   <span class="text-[10px] text-slate-400 font-normal">({{ Math.round(att.size / 1024) }} KB)</span>
                 </a>
-                <button @click="deleteTaskAttachmentAction(t, att)" class="text-slate-400 hover:text-rose-500 text-xs px-1">✕</button>
+                <button @click="deleteTaskAttachmentAction(t, att)" class="text-slate-400 hover:text-rose-500 text-xs px-1">Remove</button>
               </div>
             </div>
           </div>

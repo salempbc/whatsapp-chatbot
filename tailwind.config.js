@@ -4,16 +4,17 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["'Plus Jakarta Sans'", "ui-sans-serif", "system-ui", "-apple-system", "BlinkMacSystemFont", "sans-serif"]
+        sans: ["system-ui", "ui-sans-serif", "system-ui", "-apple-system", "BlinkMacSystemFont", "sans-serif"]
       },
       colors: {
-        brand: { 50: "#eef2ff", 100: "#e0e7ff", 400: "#818cf8", 500: "#6366f1", 600: "#4f46e5", 700: "#4338ca" },
+        indigo: { 50:"#e7efe8",100:"#dce8df",200:"#c1d5c5",300:"#b0cfb7",400:"#a7c9ad",500:"#397451",600:"#285b43",700:"#234f35",800:"#314c38",900:"#273c2e",950:"#23352a" },
+        brand: { 50: "#e7efe8", 100: "#dce8df", 400: "#a7c9ad", 500: "#397451", 600: "#285b43", 700: "#234f35" },
         gold: { 400: "#e6b84a", 500: "#d4a73a" },
-        canvas: { DEFAULT: "#f5f6fb", dark: "#0a0e16" },
-        surface: { DEFAULT: "#ffffff", dark: "#111827", 2: "#182033" },
+        canvas: { DEFAULT: "#f2f3ef", dark: "#171e1a" },
+        surface: { DEFAULT: "#ffffff", dark: "#222c26", 2: "#29352d" },
         slate: {
-          50: "#f6f7fb", 100: "#eceff6", 200: "#dfe3ee", 300: "#c3cadb", 400: "#8e98b0",
-          500: "#646f8a", 600: "#4a546e", 700: "#343c52", 800: "#222a3d", 900: "#151b2a", 950: "#0a0e16"
+          50: "#f5f6f3", 100: "#ecefe9", 200: "#d9ddd6", 300: "#bec8bd", 400: "#819084",
+          500: "#58645e", 600: "#48544c", 700: "#435247", 800: "#29352d", 900: "#202924", 950: "#171e1a"
         }
       },
       borderRadius: { xl: "0.9rem", "2xl": "1.25rem", "3xl": "1.75rem" },
