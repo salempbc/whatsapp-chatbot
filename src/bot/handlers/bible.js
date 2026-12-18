@@ -1,4 +1,5 @@
-import { renderScreen, escapeHtml } from "../ui.js";
+import { renderScreen, escapeHtml, panel, button, menu, statusLabel } from "../ui.js";
+import { setState, clearState } from "../session.js";
 import EventVerse from "../../models/EventVerse.js";
 import Bible from "../../models/Bible.js";
 import Member from "../../models/Member.js";
@@ -35,7 +36,7 @@ const bibleAliases = {
   "3 john": 64, "3 joh": 64, "3joh": 64, "3 jn": 64, "3jn": 64, "3 jo": 64, "3jo": 64,
   "jude": 65, "jud": 65, "jd": 65, "revelation": 66, "rev": 66, "re": 66,
 
-  // Tamil names 
+  // Tamil names
   "ஆதியாகமம்": 1, "யாத்திராகமம்": 2, "லேவியராகமம்": 3, "எண்ணாகமம்": 4, "உபாகமம்": 5,
   "யோசுவா": 6, "நியாயாதிபதிகள்": 7, "ரூத்": 8, "1 சாமுவேல்": 9, "2 சாமுவேல்": 10,
   "1 ராஜாக்கள்": 11, "2 ராஜாக்கள்": 12, "1 நாளாகமம்": 13, "2 நாளாகமம்": 14, "எஸ்றா": 15,
@@ -55,9 +56,9 @@ const bibleAliases = {
 const getBookId = (query) => {
   if (!query) return null;
   const normalized = query.toLowerCase().trim().replace(/\./g, "");
-  
+
   if (bibleAliases[normalized]) return bibleAliases[normalized];
-  
+
   for (const [key, val] of Object.entries(bibleAliases)) {
     if (key.startsWith(normalized)) return val;
   }
@@ -76,7 +77,7 @@ export const fetchVerseText = async (query) => {
   const verseEnd = parts[4] ? parseInt(parts[4], 10) : verseStart;
 
   const bookId = getBookId(bookQuery);
-  if (!bookId) return null;
+  if (!bookId || chapter < 1 || verseStart < 1 || verseEnd < verseStart || verseEnd - verseStart >= 50) return null;
 
   const verses = await Bible.find({
     bookId,
@@ -97,7 +98,7 @@ export const fetchVerseText = async (query) => {
 
   const bookName = verses[0].bookName;
   const citation = verseStart === verseEnd ? `${bookName} ${chapter}:${verseStart}` : `${bookName} ${chapter}:${verseStart}-${verseEnd}`;
-  
+
   return `${text.trim()} (${citation})`;
 };
 
@@ -130,118 +131,80 @@ export const buildVersesPage = async (type = null, page = 1) => {
     if (currentPage > 1) {
       navRow.push({ text: "◀️ Prev", callback_data: `bible:page:${currentPage - 1}:${type || "all"}` });
     }
-    navRow.push({ text: `Page ${currentPage}/${totalPages}`, callback_data: `bible:page:${currentPage}:${type || "all"}` });
+
     if (currentPage < totalPages) {
       navRow.push({ text: "Next ▶️", callback_data: `bible:page:${currentPage + 1}:${type || "all"}` });
     }
     keyboard.push(navRow);
   }
 
-  keyboard.push([{ text: "Tools", callback_data: "home:tools" }]);
+  keyboard.unshift([button("Add custom verse","bible:add")]);
+  keyboard.push(...verses.map(v=>[button(v.reference,`bible:open:${v._id}`)]));
+  keyboard.push(["all","birthday","wedding"].map(key=>button((key===(type||"all")?"• ":"")+statusLabel(key),`bible:page:1:${key}`)),["youth","elder"].map(key=>button((key===type?"• ":"")+statusLabel(key),`bible:page:1:${key}`)),[button("Bible lookup","bible:lookup"),button("Tools","home:tools")]);
   return { text, keyboard };
 };
 
+const lookup = async (bot,chatId,query) => {
+  const value=await fetchVerseText(query);
+  if(!value) return bot.sendMessage(chatId,"Passage not found. Enter a valid reference of up to 50 verses, e.g. John 3:16 or யோவான் 3:16-18.");
+  clearState(chatId);
+  await renderScreen(bot,chatId,null,panel("Tamil Bible · TAOVBSI",escapeHtml(value),[[button("Find another passage","bible:lookup"),menu()]]));
+};
 export const bibleCallbacks = {
+  "bible:add":async({bot,chatId,messageId,args})=>{
+    const type=args[0];
+    if(!["birthday","wedding","youth","elder"].includes(type)){
+      return renderScreen(bot,chatId,messageId,panel("New custom verse","Choose a category.",[...["birthday","wedding","youth","elder"].map(key=>[button(statusLabel(key),"bible:add:"+key)]),[button("Cancel","bible:page:1:all")]]));
+    }
+    setState(chatId,{type:"bible.add",verseType:type});
+    await renderScreen(bot,chatId,messageId,panel("New "+type+" verse","Enter a Scripture reference, e.g. John 3:16.",[[button("Cancel","bible:page:1:"+type)]]));
+  },
+  "bible:open":async({bot,chatId,messageId,args})=>{
+    const v=await EventVerse.findById(args[0]);if(!v)return "Verse unavailable.";
+    const value=await fetchVerseText(v.reference);
+    await renderScreen(bot,chatId,messageId,panel(v.reference,escapeHtml(value||"Passage not found.")+"\n\nCategory: "+escapeHtml(v.type),[[button("Delete",`bible:confirmdelete:${v._id}`)],[button("Custom verses","bible:page:1:"+v.type),menu()]]));
+  },
+  "bible:confirmdelete":async({bot,chatId,messageId,args})=>{
+    const v=await EventVerse.findById(args[0]);if(!v)return "Verse unavailable.";
+    await renderScreen(bot,chatId,messageId,panel("Delete custom verse?",escapeHtml(v.reference),[[button("Delete",`bible:delete:${v._id}`),button("Keep",`bible:open:${v._id}`)]]));
+  },
+  "bible:delete":async({bot,chatId,messageId,args})=>{
+    const v=await EventVerse.findByIdAndDelete(args[0]);await renderScreen(bot,chatId,messageId,await buildVersesPage(v?.type||null,1));
+  },
+  "bible:lookup": async ({bot,chatId,messageId})=>{
+    setState(chatId,{type:"bible.lookup"});
+    await renderScreen(bot,chatId,messageId,panel("Tamil Bible","Enter a reference in English or Tamil.\nExamples: John 3:16, சங்கீதம் 23:1-6.",[[button("Cancel","home:tools")]]));
+  },
   "bible:page": async ({ bot, chatId, messageId, args }) => {
+    clearState(chatId);
     const page = parseInt(args[0], 10) || 1;
-    const type = args[1] && args[1] !== "all" ? args[1] : null;
+    const type = ["birthday","wedding","youth","elder"].includes(args[1]) ? args[1] : null;
     await renderScreen(bot, chatId, messageId, await buildVersesPage(type, page));
   }
 };
-
+export const bibleStateHandlers={
+  "bible.lookup":async({bot,chatId,text})=>lookup(bot,chatId,text),
+  "bible.add":async({bot,chatId,text,state})=>{
+    const value=await fetchVerseText(text);
+    if(!value)return bot.sendMessage(chatId,"Passage not found. Try a valid reference of up to 50 verses.");
+    await EventVerse.create({type:state.verseType,reference:text});clearState(chatId);
+    await renderScreen(bot,chatId,null,panel("Verse saved",escapeHtml(value),[[button("Custom verses","bible:page:1:"+state.verseType),menu()]]));
+  }
+};
 export const registerBible = (bot, register) => {
   register("addverse", async (msg, match) => {
-    const chatId = msg.chat.id;
-    const type = match[1].toLowerCase();
-    const reference = match[2];
-
-    const text = await fetchVerseText(reference);
-    if (!text) {
-      return await bot.sendMessage(chatId, "⚠️ Could not resolve reference. Ensure it is formatted correctly (e.g. John 3:16)").catch(() => {});
-    }
-
-    await EventVerse.create({ type, reference });
-    await bot.sendMessage(chatId, `✅ Saved custom ${type} verse!\n\n${text}`).catch(() => {});
+    const chatId=msg.chat.id,type=match[1].toLowerCase(),reference=match[2];
+    const value=await fetchVerseText(reference);
+    if(!value)return bot.sendMessage(chatId,"Reference not found. Example: John 3:16");
+    await EventVerse.create({type,reference});
+    await renderScreen(bot,chatId,null,panel("Verse saved",escapeHtml(value),[[button("Custom verses","bible:page:1:"+type),menu()]]));
   });
-
-  register("listverses", async (msg, match) => {
-    await bibleCallbacks["bible:page"]({ bot, chatId: msg.chat.id, args: ["1", match[1]?.toLowerCase() || "all"] });
+  register("listverses", async(msg,match)=>bibleCallbacks["bible:page"]({bot,chatId:msg.chat.id,args:["1",match[1]?.toLowerCase()||"all"]}));
+  register("delverse", async(msg,match)=>{
+    const removed=await EventVerse.findByIdAndDelete(match[1]);
+    await renderScreen(bot,msg.chat.id,null,panel(removed?"Verse deleted":"Verse not found","",[[button("Custom verses","bible:page:1:all"),menu()]]));
   });
-
-  register("delverse", async (msg, match) => {
-    const chatId = msg.chat.id;
-    const id = match[1];
-
-    try {
-      const removed = await EventVerse.findByIdAndDelete(id);
-      await bot.sendMessage(chatId, removed ? "Verse deleted." : "No verse found with that ID.").catch(() => {});
-    } catch {
-      await bot.sendMessage(chatId, "⚠️ Invalid ID.").catch(() => {});
-    }
-  });
-
-  register("bible", async (msg, match) => {
-    const chatId = msg.chat.id;
-    const query = match[1];
-
-    if (!query) {
-      return bot.sendMessage(chatId, "📖 *How to use /bible*\nType `/bible <Book> <Chapter>:<Verse>`\n\nExample: `/bible John 3:16` or `/bible யோவான் 3:16`", { parse_mode: "Markdown" });
-    }
-
-    // Parse: Book Chapter:Verse or Book Chapter:Verse-EndVerse
-    const regex = /^(.+?)\s+(\d+)\s*[:.]\s*(\d+)(?:\s*-\s*(\d+))?$/;
-    const parts = query.match(regex);
-
-    if (!parts) {
-      return bot.sendMessage(chatId, "⚠️ Invalid format. Example: `/bible John 3:16`", { parse_mode: "Markdown" });
-    }
-
-    const bookQuery = parts[1];
-    const chapter = parseInt(parts[2], 10);
-    const verseStart = parseInt(parts[3], 10);
-    const verseEnd = parts[4] ? parseInt(parts[4], 10) : verseStart;
-
-    const bookId = getBookId(bookQuery);
-    if (!bookId) {
-      return bot.sendMessage(chatId, `⚠️ Could not find a book matching "${bookQuery}".`);
-    }
-
-    try {
-      const verses = await Bible.find({
-        bookId,
-        chapter,
-        verse: { $gte: verseStart, $lte: verseEnd }
-      }).sort({ verse: 1 });
-
-      if (!verses || verses.length === 0) {
-        return bot.sendMessage(chatId, `⚠️ Verse not found in TAOVBSI for that reference.`);
-      }
-
-      const bookName = verses[0].bookName;
-      let text = `📖 *${bookName} ${chapter}:*`;
-      
-      if (verseStart === verseEnd) {
-         text += `${verseStart}\n\n`;
-      } else {
-         text += `${verseStart}-${verseEnd}\n\n`;
-      }
-
-      for (const v of verses) {
-        if (verseStart !== verseEnd) {
-           text += `*${v.verse}.* ${v.text}\n`;
-        } else {
-           text += `${v.text}\n`;
-        }
-      }
-
-      await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
-
-    } catch (err) {
-      console.error(err);
-      await bot.sendMessage(chatId, "⚠️ Database error while fetching the verse.");
-    }
-  });
-
+  register("bible",async(msg,match)=>match[1]?lookup(bot,msg.chat.id,match[1]):bibleCallbacks["bible:lookup"]({bot,chatId:msg.chat.id}));
   const escapeRegex = (s) => String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
   register("genwish", async (msg, match) => {
@@ -257,16 +220,16 @@ export const registerBible = (bot, register) => {
       return await bot.sendMessage(chatId, `⚠️ Member "${searchName}" not found.`).catch(() => {});
     }
 
-    await bot.sendMessage(chatId, `⏳ Generating AI wish for *${member.name}*...`, { parse_mode: "Markdown" }).catch(() => {});
+
 
     try {
       const wish = await enhanceTamil(`இனிய பிறந்தநாள் வாழ்த்துகள், ${member.name}!`, {
         type: "birthday",
         member
       });
-      await bot.sendMessage(chatId, `✨ *AI Wish Preview:* \n\n${wish}`, { parse_mode: "Markdown" }).catch(() => {});
-    } catch (e) {
-      await bot.sendMessage(chatId, `⚠️ AI Generation failed: ${e.message}`).catch(() => {});
+      await renderScreen(bot,chatId,null,panel("Birthday wish · preview",escapeHtml(wish),[[button("Greetings","review:summary"),menu()]]));
+    } catch {
+      await bot.sendMessage(chatId,"Could not generate a preview. Try again later.");
     }
   });
 };

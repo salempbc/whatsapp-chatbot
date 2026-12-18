@@ -1,4 +1,5 @@
-import { renderScreen, escapeHtml, isIsoDate } from "../ui.js";
+import { renderScreen, escapeHtml, isIsoDate, button, menu, panel, detail } from "../ui.js";
+import { setState,clearState } from "../session.js";
 import Memorial from "../../models/Memorial.js";
 
 export const buildMemorialsPage = async (page = 1) => {
@@ -28,26 +29,50 @@ export const buildMemorialsPage = async (page = 1) => {
   if (totalPages > 1) {
     const navRow = [];
     if (currentPage > 1) {
-      navRow.push({ text: "◀️ Prev", callback_data: `memorial:page:${currentPage - 1}` });
+      navRow.push({ text: "‹ Previous", callback_data: `memorial:page:${currentPage - 1}` });
     }
-    navRow.push({ text: `Page ${currentPage}/${totalPages}`, callback_data: `memorial:page:${currentPage}` });
+
     if (currentPage < totalPages) {
-      navRow.push({ text: "Next ▶️", callback_data: `memorial:page:${currentPage + 1}` });
+      navRow.push({ text: "Next ›", callback_data: `memorial:page:${currentPage + 1}` });
     }
     keyboard.push(navRow);
   }
 
+  keyboard.unshift([button("Add memorial","memorial:add")]);
+  keyboard.push(...memorials.map(m=>[button(m.name,`memorial:open:${m._id}`)]));
   keyboard.push([{ text: "Tools", callback_data: "home:tools" }]);
   return { text, keyboard };
 };
 
 export const memorialCallbacks = {
+  "memorial:add":async({bot,chatId,messageId})=>{
+    setState(chatId,{type:"memorial.add"});
+    await renderScreen(bot,chatId,messageId,panel("New memorial","Enter MM-DD followed by the name and an optional note.\nExample: 04-21 John, father of Mary.",[[button("Cancel","memorial:page:1")]]));
+  },
+  "memorial:open":async({bot,chatId,messageId,args})=>{
+    const m=await Memorial.findById(args[0]);if(!m)return "Memorial unavailable.";
+    await renderScreen(bot,chatId,messageId,panel(m.name,detail("Date",m.date)+(m.relation?"\n"+detail("Note",m.relation):""),[[button("Delete",`memorial:confirmdelete:${m._id}`)],[button("Memorials","memorial:page:1"),menu()]]));
+  },
+  "memorial:confirmdelete":async({bot,chatId,messageId,args})=>{
+    const m=await Memorial.findById(args[0]);if(!m)return "Memorial unavailable.";
+    await renderScreen(bot,chatId,messageId,panel("Delete memorial?",escapeHtml(m.name),[[button("Delete",`memorial:delete:${m._id}`),button("Keep",`memorial:open:${m._id}`)]]));
+  },
+  "memorial:delete":async({bot,chatId,messageId,args})=>{
+    await Memorial.findByIdAndDelete(args[0]);await renderScreen(bot,chatId,messageId,await buildMemorialsPage());
+  },
   "memorial:page": async ({ bot, chatId, messageId, args }) => {
+    clearState(chatId);
     const page = parseInt(args[0], 10) || 1;
     await renderScreen(bot, chatId, messageId, await buildMemorialsPage(page));
   }
 };
 
+export const memorialStateHandlers={"memorial.add":async({bot,chatId,text})=>{
+  const match=/^(\d{2}-\d{2})\s+([^,]+)(?:,\s*(.+))?$/s.exec(text);
+  if(!match||!isIsoDate("2000-"+match[1])||!match[2].trim())return bot.sendMessage(chatId,"Enter a valid date and name, e.g. 04-21 John, optional note.");
+  const m=await Memorial.create({date:match[1],name:match[2].trim(),relation:match[3]?.trim()||""});clearState(chatId);
+  await renderScreen(bot,chatId,null,panel("Memorial saved",detail("Name",m.name)+"\n"+detail("Date",m.date),[[button("Memorials","memorial:page:1"),menu()]]));
+}};
 export const registerMemorial = (bot, register) => {
   register("addmemorial", async (msg, match) => {
     const chatId = msg.chat.id;
@@ -62,7 +87,7 @@ export const registerMemorial = (bot, register) => {
       if (relation) text += `\nNote: ${relation}`;
       await bot.sendMessage(chatId, text).catch(() => {});
     } catch (err) {
-      await bot.sendMessage(chatId, "⚠️ Failed to save memorial.").catch(() => {});
+      await bot.sendMessage(chatId, "Failed to save memorial.").catch(() => {});
     }
   });
 
@@ -76,7 +101,7 @@ export const registerMemorial = (bot, register) => {
       const removed = await Memorial.findByIdAndDelete(id);
       await bot.sendMessage(chatId, removed ? "Memorial deleted." : "No memorial found with that ID.").catch(() => {});
     } catch {
-      await bot.sendMessage(chatId, "⚠️ Invalid ID.").catch(() => {});
+      await bot.sendMessage(chatId, "Invalid ID.").catch(() => {});
     }
   });
 };

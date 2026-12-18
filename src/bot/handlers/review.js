@@ -1,245 +1,52 @@
-import GreetingLog, { GREETING_STATUS } from "../../models/GreetingLog.js";
-import { getTodayKey } from "../../services/eventService.js";
-import {
-  prepareTodayGreetings,
-  regenerateGreeting,
-  markGreetingAsShared,
-  skipGreeting,
-  updateGreetingText
-} from "../../services/greetingService.js";
-import { renderScreen } from "../ui.js";
-import { setState, clearState } from "../session.js";
-
-const escapeHtml = (text = "") => {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+import GreetingLog,{GREETING_STATUS as S} from "../../models/GreetingLog.js";
+import { churchDate } from "../../services/eventService.js";
+import { prepareTodayGreetings,regenerateGreeting,markGreetingAsShared,skipGreeting,updateGreetingText } from "../../services/greetingService.js";
+import { renderScreen,escapeHtml,panel,button,menu,pageOf,pager,detail,messageParts } from "../ui.js";
+import { setState,clearState } from "../session.js";
+const handled=g=>[S.MARKED_AS_SHARED,S.SKIPPED].includes(g.status);
+const label=g=>({[S.MARKED_AS_SHARED]:"Marked shared",[S.SKIPPED]:"Skipped",[S.EDITED]:"Edited",[S.FAILED]:"Failed",[S.GENERATING]:"Generating",[S.PENDING]:"Pending"})[g.status]||"Ready";
+const name=g=>g.memberName+(g.spouseName?" & "+g.spouseName:"");
+const styles=["pastoral","heartfelt","short","formal"];
+export const reviewSummaryScreen=async(filter="all",page=0)=>{
+  if(!["all","pending","handled"].includes(filter))filter="all";
+  const date=churchDate();
+  const greetings=await GreetingLog.find({dateKey:date.dateKey,year:Number(date.iso.slice(0,4))}).sort({createdAt:1});
+  const pending=greetings.filter(g=>!handled(g)).length;
+  const p=pageOf(greetings.filter(g=>filter==="all"||(filter==="pending"?!handled(g):handled(g))),page,6);
+  const body=`${date.iso} · IST\n${pending} to review · ${greetings.length-pending} handled\n${p.label}\n\n`+(p.items.map(g=>`<b>${escapeHtml(name(g))}</b>\n${g.type==="wedding"?"Anniversary":"Birthday"} · ${label(g)}`).join("\n\n")||(!greetings.length?"No drafts yet. Prepare today's greetings to check for celebrations.":"Nothing in this view."));
+  return panel("Today's greetings",body,[[button(greetings.length?"Refresh drafts":"Prepare drafts","review:refresh")],...p.items.map(g=>[button(name(g),`review:item:${g._id}`)]),...pager(p.page,p.pages,n=>`review:summary:${filter}:${n}`),["all","pending","handled"].map(key=>button((key===filter?"• ":"")+key[0].toUpperCase()+key.slice(1),`review:summary:${key}:0`)),[button("Upcoming","upcoming:show:7"),menu()]]);
 };
-
-/**
- * Summary screen showing today's celebrants and their greeting review status
- */
-export const reviewSummaryScreen = async () => {
-  const dateKey = getTodayKey();
-  const year = Number(new Intl.DateTimeFormat("en-IN", {year:"numeric",timeZone:"Asia/Kolkata"}).format(new Date()));
-  const greetings = await GreetingLog.find({ dateKey, year }).sort({ createdAt: 1 });
-
-  let text = `<b>Today's greetings</b>\n`;
-  text += `<i>Date: ${dateKey}</i>\n\n`;
-
-  if (!greetings.length) {
-    text += `No drafts available. Prepare today’s greetings to check for celebrations.`;
-    return {
-      text,
-      keyboard: [
-        [{ text: "Prepare drafts", callback_data: "review:refresh" }],
-        [{ text: "Upcoming celebrations", callback_data: "upcoming:show:7" }, { text: "Menu", callback_data: "home:show" }]
-      ]
-    };
+export const reviewItemScreen=async id=>{
+  const g=await GreetingLog.findById(id);
+  if(!g)return panel("Greeting unavailable","",[[button("Greetings","review:summary")]]);
+  const idStr=String(g._id);
+  const rows=[];
+  if(g.text){
+    const url="https://api.whatsapp.com/send?text="+encodeURIComponent(g.text);
+    rows.push([...(url.length<3000?[{text:"Open WhatsApp",url}]:[]),button("Copy text",`review:copy:${idStr}`)]);
   }
-
-  const rows = [];
-  let index = 1;
-  for (const g of greetings) {
-    const icon = g.type === "wedding" ? "💍" : "🎂";
-    const statusBadge =
-      g.status === GREETING_STATUS.MARKED_AS_SHARED
-        ? "✅ Shared"
-        : g.status === GREETING_STATUS.SKIPPED
-        ? "⏭ Skipped"
-        : g.status === GREETING_STATUS.EDITED
-        ? "✏️ Edited"
-        : "⏳ Pending";
-
-    text += `${index}. ${icon} <b>${escapeHtml(g.memberName)}</b> [${statusBadge}]\n`;
-
-    rows.push([
-      {
-        text: `${index}. ${icon} Review ${g.memberName} (${statusBadge})`,
-        callback_data: `review:item:${g._id}`
-      }
-    ]);
-    index++;
-  }
-
-  text += `\n<blockquote>Tap any member below to review, copy, edit, or regenerate their greeting card before sharing to WhatsApp.</blockquote>`;
-
-  rows.push([{ text: "Prepare / refresh drafts", callback_data: "review:refresh" }]);
-  rows.push([{ text: "Upcoming celebrations", callback_data: "upcoming:show:7" }, { text: "Menu", callback_data: "home:show" }]);
-
-  return { text, keyboard: rows };
+  if(!handled(g))rows.push([button("Edit",`review:edit:${idStr}`),button("Change style",`review:style:${idStr}`)],[button("Regenerate",`review:regen:${idStr}`),button("Skip",`review:skip:${idStr}`)],[button("Mark shared",`review:confirmshare:${idStr}`)]);
+  rows.push([button("Greetings","review:summary"),menu()]);
+  return panel(name(g),[detail("Celebration",g.type==="wedding"?"Anniversary":"Birthday"),detail("Status",label(g)),detail("Style",g.style||"pastoral"),"",(g.text?escapeHtml(g.text):"No text prepared yet.")].join("\n"),rows);
 };
-
-/**
- * Individual greeting card review screen
- */
-export const reviewItemScreen = async (logId) => {
-  const log = await GreetingLog.findById(logId);
-  if (!log) {
-    return {
-      text: "❌ <b>Greeting card not found.</b>",
-      keyboard: [[{ text: "🔙 Back to Summary", callback_data: "review:summary" }]]
-    };
-  }
-
-  const icon = log.type === "wedding" ? "💍 Wedding Anniversary" : "🎂 Birthday";
-  const statusLabel =
-    log.status === GREETING_STATUS.MARKED_AS_SHARED
-      ? "✅ Marked as Shared to WhatsApp"
-      : log.status === GREETING_STATUS.SKIPPED
-      ? "⏭ Skipped for today"
-      : log.status === GREETING_STATUS.EDITED
-      ? "✏️ Manually Edited"
-      : "⏳ Ready for Review";
-
-  let text = `<b>${icon} — Admin Review</b>\n`;
-  text += `<b>Celebrant:</b> ${escapeHtml(log.memberName)}${log.spouseName ? ` & ${escapeHtml(log.spouseName)}` : ""}\n`;
-  text += `<b>Status:</b> ${statusLabel}\n`;
-  text += `<b>Style:</b> <i>${log.style || "pastoral"}</i>\n\n`;
-  text += `👇 <b>Greeting Message (Tap to Copy below):</b>\n\n`;
-  text += `<code>${escapeHtml(log.text)}</code>\n\n`;
-  text += `<i>💡 Tip: Tap the block above on mobile to copy directly, then paste into church WhatsApp group!</i>`;
-
-  const encodedText = encodeURIComponent(log.text || "");
-  const waUrl = `https://api.whatsapp.com/send?text=${encodedText}`;
-
-  const keyboard = [
-    [
-      { text: "📲 Open in WhatsApp", url: waUrl },
-      { text: "✅ Mark as Shared", callback_data: `review:share:${log._id}` }
-    ],
-    [
-      { text: "📋 Show Copyable Text", callback_data: `review:copy:${log._id}` },
-      { text: "🔄 Regenerate", callback_data: `review:regen:${log._id}` }
-    ],
-    [
-      { text: "🎨 Style", callback_data: `review:style:${log._id}` },
-      { text: "✏️ Edit Text", callback_data: `review:edit:${log._id}` }
-    ],
-    [
-      { text: "⏭ Skip", callback_data: `review:skip:${log._id}` },
-      { text: "📋 Back to Summary", callback_data: "review:summary" }
-    ]
-  ];
-
-  return { text, keyboard };
+const active=async id=>{const g=await GreetingLog.findById(id);return g&&!handled(g)?g:null;};
+const show=async({bot,chatId,messageId,args})=>{clearState(chatId);await renderScreen(bot,chatId,messageId,await reviewItemScreen(args[0]));};
+const change=async(ctx,fn)=>{if(!await active(ctx.args[0]))return "Greeting already handled or unavailable.";await fn(ctx.args[0]);await show(ctx);};
+export const reviewCallbacks={
+  "review:summary":async({bot,chatId,messageId,args})=>{clearState(chatId);await renderScreen(bot,chatId,messageId,await reviewSummaryScreen(args[0],args[1]));},
+  "review:refresh":async({bot,chatId,messageId})=>{clearState(chatId);await prepareTodayGreetings();await renderScreen(bot,chatId,messageId,await reviewSummaryScreen());},
+  "review:item":show,
+  "review:copy":async({bot,chatId,args})=>{const g=await GreetingLog.findById(args[0]);if(!g?.text)return "No greeting text.";for(const part of messageParts(g.text))await bot.sendMessage(chatId,part);},
+  "review:confirmshare":async({bot,chatId,messageId,args})=>{const g=await active(args[0]);if(!g)return "Greeting already handled or unavailable.";await renderScreen(bot,chatId,messageId,panel("Mark as shared?",escapeHtml(name(g))+"\nOnly confirm after you have sent the message in WhatsApp. This does not send it.",[[button("Confirm shared",`review:share:${g._id}`),button("Back",`review:item:${g._id}`)]]));},
+  "review:share":ctx=>change(ctx,markGreetingAsShared),
+  "review:skip":ctx=>change(ctx,skipGreeting),
+  "review:regen":ctx=>change(ctx,regenerateGreeting),
+  "review:style":async({bot,chatId,messageId,args})=>{if(!await active(args[0]))return "Greeting already handled.";await renderScreen(bot,chatId,messageId,panel("Greeting style","Select a style to regenerate the draft.",[...styles.map(style=>[button(style[0].toUpperCase()+style.slice(1),`review:applystyle:${args[0]}:${style}`)]),[button("Back",`review:item:${args[0]}`)]]));},
+  "review:applystyle":ctx=>styles.includes(ctx.args[1])?change(ctx,id=>regenerateGreeting(id,{style:ctx.args[1]})):"Invalid style.",
+  "review:edit":async({bot,chatId,messageId,args})=>{const g=await active(args[0]);if(!g)return "Greeting already handled or unavailable.";setState(chatId,{type:"review.editText",logId:args[0]});await renderScreen(bot,chatId,messageId,panel("Edit greeting",escapeHtml(name(g))+"\n\nSend the replacement text.",[[button("Cancel",`review:item:${g._id}`)]]));}
 };
-
-/**
- * Style picker screen
- */
-const stylePickerScreen = (logId) => ({
-  text: "<b>🎨 Choose Greeting Prayer Style:</b>\n\nSelect a tone for AI regeneration:",
-  keyboard: [
-    [
-      { text: "🕊 Pastoral (Default)", callback_data: `review:applystyle:${logId}:pastoral` },
-      { text: "❤️ Heartfelt", callback_data: `review:applystyle:${logId}:heartfelt` }
-    ],
-    [
-      { text: "⚡ Short & Simple", callback_data: `review:applystyle:${logId}:short` },
-      { text: "🏛 Formal", callback_data: `review:applystyle:${logId}:formal` }
-    ],
-    [{ text: "🔙 Cancel", callback_data: `review:item:${logId}` }]
-  ]
-});
-
-export const reviewCallbacks = {
-  "review:summary": async ({ bot, chatId, messageId }) => {
-    const screen = await reviewSummaryScreen();
-    await renderScreen(bot, chatId, messageId, screen);
-  },
-
-  "review:refresh": async ({ bot, chatId, messageId }) => {
-    await prepareTodayGreetings();
-    const screen = await reviewSummaryScreen();
-    await renderScreen(bot, chatId, messageId, screen);
-    return "✅ Refreshed today's greetings";
-  },
-
-  "review:item": async ({ bot, chatId, messageId, args }) => {
-    const logId = args[0];
-    const screen = await reviewItemScreen(logId);
-    await renderScreen(bot, chatId, messageId, screen);
-  },
-
-  "review:copy": async ({ bot, chatId, args }) => {
-    const logId = args[0];
-    const log = await GreetingLog.findById(logId);
-    if (!log) return;
-
-    // Send as clean selectable text in a dedicated message
-    await bot.sendMessage(
-      chatId,
-      `📋 <b>Copy Message for WhatsApp:</b>\n\n<code>${escapeHtml(log.text)}</code>`,
-      { parse_mode: "HTML" }
-    );
-    return "Message displayed in copyable box above";
-  },
-
-  "review:share": async ({ bot, chatId, messageId, args }) => {
-    const logId = args[0];
-    await markGreetingAsShared(logId);
-    const screen = await reviewItemScreen(logId);
-    await renderScreen(bot, chatId, messageId, screen);
-    return "✅ Marked as shared to WhatsApp!";
-  },
-
-  "review:skip": async ({ bot, chatId, messageId, args }) => {
-    const logId = args[0];
-    await skipGreeting(logId);
-    const screen = await reviewItemScreen(logId);
-    await renderScreen(bot, chatId, messageId, screen);
-    return "⏭ Marked as skipped";
-  },
-
-  "review:regen": async ({ bot, chatId, messageId, args }) => {
-    const logId = args[0];
-    await regenerateGreeting(logId);
-    const screen = await reviewItemScreen(logId);
-    await renderScreen(bot, chatId, messageId, screen);
-    return "✨ Regenerated greeting!";
-  },
-
-  "review:style": async ({ bot, chatId, messageId, args }) => {
-    const logId = args[0];
-    await renderScreen(bot, chatId, messageId, stylePickerScreen(logId));
-  },
-
-  "review:applystyle": async ({ bot, chatId, messageId, args }) => {
-    const [logId, style] = args;
-    await regenerateGreeting(logId, { style });
-    const screen = await reviewItemScreen(logId);
-    await renderScreen(bot, chatId, messageId, screen);
-    return `🎨 Applied ${style} style!`;
-  },
-
-  "review:edit": async ({ bot, chatId, args }) => {
-    const logId = args[0];
-    const log = await GreetingLog.findById(logId);
-    if (!log) return;
-
-    setState(chatId, { type: "review.editText", logId });
-    await bot.sendMessage(
-      chatId,
-      `✏️ <b>Edit Greeting Text for ${escapeHtml(log.memberName)}</b>\n\n` +
-      `Current text:\n<blockquote>${escapeHtml(log.text)}</blockquote>\n\n` +
-      `Send your new message text below (or send /cancel to abort):`,
-      { parse_mode: "HTML" }
-    );
-  }
-};
-
-export const reviewStateHandlers = {
-  "review.editText": async ({ bot, chatId, text, state }) => {
-    const { logId } = state;
-    if (!logId) return;
-
-    await updateGreetingText(logId, text);
-    clearState(chatId);
-
-    await bot.sendMessage(chatId, "✅ Greeting text updated successfully!");
-    const screen = await reviewItemScreen(logId);
-    await renderScreen(bot, chatId, null, screen);
-  }
-};
+export const reviewStateHandlers={"review.editText":async({bot,chatId,text,state})=>{
+  if(!await active(state.logId)){clearState(chatId);return bot.sendMessage(chatId,"Greeting already handled or unavailable.");}
+  if(!text.trim()||text.length>3900)return bot.sendMessage(chatId,"Enter a nonempty greeting up to 3,900 characters.");
+  await updateGreetingText(state.logId,text);clearState(chatId);await renderScreen(bot,chatId,null,await reviewItemScreen(state.logId));
+}};

@@ -1,31 +1,32 @@
 import Member from "../../models/Member.js";
 import { findSimilar, softDeleteMember } from "../../services/memberService.js";
-import { PAGE_SIZE, DOB_RE, deriveMMDD, renderScreen, escapeHtml } from "../ui.js";
+import { PAGE_SIZE, isIsoDate, deriveMMDD, renderScreen, escapeHtml, panel, detail, button, menu, pageOf, pager, statusLabel } from "../ui.js";
 import { getState, setState, clearState } from "../session.js";
 
 /* ================= SCREENS ================= */
 
-const FILTER_LABELS = { active: "✅ Active", inactive: "🚪 Inactive", all: "👥 All" };
+const FILTER_LABELS = { active: "Active", inactive: "Inactive", all: "All" };
 
 const listScreen = async (page, filter = "active") => {
+  if (!Object.hasOwn(FILTER_LABELS,filter)) filter="active";
   let query = { isDeleted: { $ne: true } };
   if (filter === "active")   query.isActive = { $ne: false };
   if (filter === "inactive") query.isActive = false;
 
   const members = await Member.find(query).sort({ name: 1 });
-  const total   = members.length;
-  const start   = page * PAGE_SIZE;
-  const slice   = members.slice(start, start + PAGE_SIZE);
+  const p = pageOf(members,page);
+  page=p.page;
+  const total=p.total,start=page*PAGE_SIZE,slice=p.items;
 
   const rows = slice.map((m) => [{
-    text: (m.isActive === false ? "🚪 " : "") + m.name,
+    text: (m.isActive === false ? "" : "") + m.name,
     callback_data: `members:open:${m._id}`
   }]);
 
   const nav = [];
   if (page > 0) nav.push({ text: "◀ Prev", callback_data: `members:list:${page - 1}:${filter}` });
-  nav.push({ text: "➕ Add",    callback_data: "addmember:start" });
-  nav.push({ text: "🔍 Search", callback_data: "members:search" });
+  nav.push({ text: "Add",    callback_data: "addmember:start" });
+  nav.push({ text: "Search", callback_data: "members:search" });
   if (start + PAGE_SIZE < total) nav.push({ text: "Next ▶", callback_data: `members:list:${page + 1}:${filter}` });
 
   /* Filter tabs */
@@ -37,23 +38,24 @@ const listScreen = async (page, filter = "active") => {
   rows.push(nav);
   rows.push(filterRow);
   rows.push([
-    { text: "🆕 New Members",  callback_data: "members:new" },
-    { text: "👨‍👩‍👧 Families",    callback_data: "members:family" },
-    { text: "🗃 Trash",        callback_data: "members:trash" }
+    { text: "New Members",  callback_data: "members:new" },
+    { text: "Families",    callback_data: "members:family" },
+    { text: "Trash",        callback_data: "members:trash" }
   ]);
-  rows.push([{ text: "🏠 Home", callback_data: "home:show" }]);
+  rows.push([{ text: "Home", callback_data: "home:show" }]);
 
-  return { text: `<b>👥 Member Database</b>\n<i>View: ${FILTER_LABELS[filter]} (${total} records)</i>\n\nSelect a member to view or edit their profile:`, keyboard: rows };
+  return { text: `<b>Member directory</b>\n${FILTER_LABELS[filter]} · ${p.label}\n\n${total?"Select a member to open their profile.":"No members in this view."}`, keyboard: rows };
 };
 
 const editMenuScreen = (id) => ({
   text: "Edit which field?",
   keyboard: [
-    [{ text: "✏️ Name", callback_data: `members:editfield:${id}:name` }, { text: "🏷 Role", callback_data: `members:rolePicker:${id}` }],
-    [{ text: "🎂 DOB", callback_data: `members:editfield:${id}:dob` }, { text: "💍 Wedding Date", callback_data: `members:editfield:${id}:wedding` }],
-    [{ text: "👨‍👩‍👧 Family Name", callback_data: `members:editfield:${id}:family` }],
-    [{ text: "👶 Toggle Child", callback_data: `members:toggle:${id}:child` }, { text: "⛪ Toggle Pastor", callback_data: `members:toggle:${id}:pastor` }],
-    [{ text: "🔙 Back", callback_data: `members:open:${id}` }]
+    [{ text: "Name", callback_data: `members:editfield:${id}:name` }, { text: "Role", callback_data: `members:rolePicker:${id}` }],
+    [{ text: "DOB", callback_data: `members:editfield:${id}:dob` }, { text: "Wedding Date", callback_data: `members:editfield:${id}:wedding` }],
+    [{ text: "Family name", callback_data: `members:editfield:${id}:family` }],
+    [button("Phone",`members:editfield:${id}:phone`),button("Address",`members:editfield:${id}:address`)],
+    [{ text: "Toggle Child", callback_data: `members:toggle:${id}:child` }, { text: "Toggle Pastor", callback_data: `members:toggle:${id}:pastor` }],
+    [{ text: "Back", callback_data: `members:open:${id}` }]
   ]
 });
 
@@ -62,93 +64,48 @@ const rolePickerScreen = (id) => ({
   text: "Pick a role (or clear):",
   keyboard: [
     [
-      { text: "👤 Member", callback_data: `members:setrole:${id}:Member` },
-      { text: "📖 Pastor", callback_data: `members:setrole:${id}:Pastor` }
+      { text: "Member", callback_data: `members:setrole:${id}:Member` },
+      { text: "Pastor", callback_data: `members:setrole:${id}:Pastor` }
     ],
     [
-      { text: "🛡 Elder", callback_data: `members:setrole:${id}:Elder` },
-      { text: "🙏 Deacon", callback_data: `members:setrole:${id}:Deacon` }
+      { text: "Elder", callback_data: `members:setrole:${id}:Elder` },
+      { text: "Deacon", callback_data: `members:setrole:${id}:Deacon` }
     ],
     [
-      { text: "💰 Treasurer", callback_data: `members:setrole:${id}:Treasurer` },
-      { text: "📝 Secretary", callback_data: `members:setrole:${id}:Secretary` }
+      { text: "Treasurer", callback_data: `members:setrole:${id}:Treasurer` },
+      { text: "Secretary", callback_data: `members:setrole:${id}:Secretary` }
     ],
     [
-      { text: "🎵 Worship", callback_data: `members:setrole:${id}:Worship Leader` },
-      { text: "👧 Youth", callback_data: `members:setrole:${id}:Youth Leader` }
+      { text: "Worship", callback_data: `members:setrole:${id}:Worship Leader` },
+      { text: "Youth", callback_data: `members:setrole:${id}:Youth Leader` }
     ],
     [
-      { text: "✏️ Custom Role", callback_data: `members:editfield:${id}:role` }
+      { text: "Custom Role", callback_data: `members:editfield:${id}:role` }
     ],
     [
-      { text: "❌ None / Clear", callback_data: `members:setrole:${id}:` }
+      { text: "None / Clear", callback_data: `members:setrole:${id}:` }
     ],
-    [{ text: "🔙 Back", callback_data: `members:edit:${id}` }]
+    [{ text: "Back", callback_data: `members:edit:${id}` }]
   ]
 });
 
-/* Profile may include a photo, so it's always sent fresh rather than edited in place. */
-const sendProfile = async (bot, chatId, id) => {
-  const m = await Member.findById(id);
-  if (!m) return bot.sendMessage(chatId, "❌ Member not found");
-
-  const flags = [];
-  if (m.isChild)  flags.push("Child");
-  if (m.isPastor) flags.push("Pastor");
-
-  /* Active status label */
-  const statusLabel = m.isActive === false ? "❌ Left Church" : "✅ Active";
-
-  const text = `<b>👤 ${m.name}</b>
-<i>${statusLabel}</i>
-
-<blockquote><b>🧬 Demographics</b>
-Gender: ${m.gender || "-"}
-Role: ${escapeHtml(m.role || "-")}${flags.length ? ` (${flags.join(", ")})` : ""}\nPhone: ${escapeHtml(m.phone || "-")}
-
-<b>🎂 Birth Details</b>
-DOB: ${m.dob || "-"}
-Birthday: ${m.birthday || "-"}
-
-<b>💍 Family & Marriage</b>
-Family: ${m.familyName || "-"}
-Married: ${m.isMarried ? "Yes" : "No"}
-Spouse: ${m.spouseName || "-"}
-Wedding: ${m.weddingDate ? `${m.weddingDate} (${m.wedding})` : "-"}</blockquote>`;
-
-  const spouseRow = m.isMarried
-    ? [{ text: "💔 Unlink", callback_data: `members:unlink:${id}` }]
-    : [{ text: "💍 Link", callback_data: `members:link:${id}` }];
-
-  /* Photo row: Upload always available; Delete only shown when photo exists */
-  const photoRow = m.photo
-    ? [
-        { text: "📸 Change Photo", callback_data: `members:photo:${id}` },
-        { text: "🗑 Delete Photo", callback_data: `members:photodel:${id}` }
-      ]
-    : [{ text: "📸 Add Photo", callback_data: `members:photo:${id}` }];
-
-  /* Active toggle button */
-  const activeToggle = m.isActive === false
-    ? { text: "✅ Mark Active",      callback_data: `members:toggle:${id}:active` }
-    : { text: "🚪 Mark Left Church", callback_data: `members:toggle:${id}:active` };
-
-  const keyboard = [
-    photoRow,
-    spouseRow,
-    [activeToggle],
-    [{ text: "✏️ Edit", callback_data: `members:edit:${id}` }, { text: "🗑 Delete", callback_data: `members:delete:${id}` }],
-    [{ text: "🔙 Back", callback_data: "members:list:0" }, { text: "🏠 Home", callback_data: "home:show" }]
+const sendProfile=async(bot,chatId,id,messageId=null)=>{
+  const m=await Member.findById(id);
+  if(!m||m.isDeleted)return renderScreen(bot,chatId,messageId,panel("Member unavailable","",[[button("Directory","members:list:0:active")]]));
+  const keyboard=[
+    [button("Edit profile",`members:edit:${id}`),button(m.isActive===false?"Mark active":"Mark inactive",`members:toggle:${id}:active`)],
+    [button(m.isMarried?"Unlink spouse":"Link spouse",`members:${m.isMarried?"unlink":"link"}:${id}`),button(m.photo?"Change photo":"Add photo",`members:photo:${id}`)],
+    ...(m.photo?[[button("View photo",`members:picture:${id}`),button("Remove photo",`members:photodel:${id}`)]]:[]),
+    [button("Move to trash",`members:delete:${id}`)],[button("Directory","members:list:0:active"),menu()]
   ];
-
-  const phone = String(m.phone || "").replace(/[^0-9]/g, "");
-  if (phone) keyboard.unshift([{ text: "WhatsApp", url: `https://wa.me/${phone}` }]);
-  const opts = { reply_markup: { inline_keyboard: keyboard }, parse_mode: "HTML" };
-
-  if (m.photo) {
-    return bot.sendPhoto(chatId, m.photo, { caption: text, ...opts });
-  }
-  return bot.sendMessage(chatId, text, opts);
+  const phone=String(m.phone||"").replace(/[^0-9]/g,"");
+  if(phone.length>=10)keyboard.unshift([{text:"WhatsApp",url:`https://wa.me/${phone}`}]);
+  await renderScreen(bot,chatId,messageId,panel(m.name,[
+    detail("Status",m.isActive===false?statusLabel(m.status==="active"?"inactive":m.status||"inactive"):"Active"),
+    detail("Gender",statusLabel(m.gender)),detail("Role",m.role||"Member"),m.isChild?"Child":"",
+    detail("Phone",m.phone||"—"),detail("Address",m.address||"—"),detail("Date of birth",m.dob||m.birthday||"—"),
+    detail("Family",m.familyName||"—"),detail("Spouse",m.spouseName||"—"),detail("Anniversary",m.weddingDate||m.wedding||"—")
+  ].filter(Boolean).join("\n"),keyboard));
 };
 
 /* ================= ADD MEMBER FLOW ================= */
@@ -157,7 +114,7 @@ const askGender = async (bot, chatId) => {
   const state = getState(chatId);
   setState(chatId, { ...state, type: "members.addGender" });
 
-  await bot.sendMessage(chatId, "<b>➕ Add New Member</b>\n\nPlease select their <b>Gender</b>:", { parse_mode: "HTML",
+  await bot.sendMessage(chatId, "<b>Add New member</b>\n\nStep 2 of 3 · Select gender", { parse_mode: "HTML",
     reply_markup: {
       inline_keyboard: [[
         { text: "♂ Male", callback_data: "addmember:gender:male" },
@@ -177,12 +134,12 @@ const finishAddMember = async (bot, chatId, draft) => {
     });
 
     clearState(chatId);
-    await bot.sendMessage(chatId, `✅ Added ${member.name}`);
+
     await sendProfile(bot, chatId, member._id);
   } catch (err) {
     clearState(chatId);
     const friendly = err.code === 11000 ? "a member with that name already exists" : err.message;
-    await bot.sendMessage(chatId, `❌ Could not save member: ${friendly}`);
+    await bot.sendMessage(chatId, `Could not save member: ${friendly}`);
   }
 };
 
@@ -191,7 +148,7 @@ const finishAddMember = async (bot, chatId, draft) => {
 const linkSpouses = async (id, spouseId, weddingDate) => {
   const m1 = await Member.findById(id);
   const m2 = await Member.findById(spouseId);
-  if (!m1 || !m2) throw new Error("Member not found");
+  if (!m1 || !m2 || m1.isDeleted || m2.isDeleted || m1.isActive===false || m2.isActive===false || String(id)===String(spouseId) || m1.isMarried || m2.isMarried) throw new Error("Select two active, unmarried members.");
 
   if (m1.gender && m2.gender && m1.gender === m2.gender) {
     throw new Error("Invalid marriage: same gender pairing not allowed");
@@ -199,6 +156,8 @@ const linkSpouses = async (id, spouseId, weddingDate) => {
 
   m1.isMarried = true;
   m2.isMarried = true;
+  m1.spouseId=m2._id;
+  m2.spouseId=m1._id;
   m1.spouseName = m2.name;
   m2.spouseName = m1.name;
   m1.spouseGender = m2.gender;
@@ -218,7 +177,7 @@ const linkSpouses = async (id, spouseId, weddingDate) => {
 
 const unlinkSpouse = async (id) => {
   const m = await Member.findById(id);
-  if (!m) return;
+  if (!m || m.isDeleted) return;
 
   const spouseName = m.spouseName;
 
@@ -231,7 +190,7 @@ const unlinkSpouse = async (id) => {
 
   if (spouseName) {
     const spouse = await Member.findOne({ name: spouseName });
-    if (spouse) {
+    if (spouse && spouse.spouseName === m.name) {
       spouse.isMarried = false;
       spouse.spouseName = undefined;
       spouse.spouseGender = undefined;
@@ -246,85 +205,66 @@ const unlinkSpouse = async (id) => {
 
 export const membersCallbacks = {
   "members:list": async ({ bot, chatId, messageId, args }) => {
+    clearState(chatId);
     const page = Number(args[0]) || 0;
     const filter = args[1] || "active";
     await renderScreen(bot, chatId, messageId, await listScreen(page, filter));
   },
 
-  "members:new": async ({ bot, chatId, messageId }) => {
-    const monthStart = new Date();
-    monthStart.setDate(1);
-    monthStart.setHours(0, 0, 0, 0);
-    const members = await Member.find({ createdAt: { $gte: monthStart } });
-    if (!members.length) {
-      return renderScreen(bot, chatId, messageId, {
-        text: "❌ No members added this month",
-        keyboard: [[{ text: "🔙 Back", callback_data: "members:list:0:active" }]]
-      });
-    }
-    const rows = members.map((m) => [{ text: m.name, callback_data: `members:open:${m._id}` }]);
-    rows.push([{ text: "🔙 Back", callback_data: "members:list:0:active" }]);
-    await renderScreen(bot, chatId, messageId, { text: `<b>🆕 New Members</b>\n<i>Added this calendar month (${members.length})</i>`, keyboard: rows });
+  "members:new":async({bot,chatId,messageId,args})=>{
+    const monthStart=new Date();monthStart.setDate(1);monthStart.setHours(0,0,0,0);
+    const members=await Member.find({createdAt:{$gte:monthStart},isDeleted:{$ne:true}}).sort({name:1});
+    const p=pageOf(members,args[0]);
+    await renderScreen(bot,chatId,messageId,panel("Added this month",p.label,[
+      ...p.items.map(m=>[button(m.name,`members:open:${m._id}`)]),...pager(p.page,p.pages,n=>`members:new:${n}`),[button("Directory","members:list:0:active")]
+    ]));
   },
-
-  "members:family": async ({ bot, chatId, messageId }) => {
-    const members = await Member.find({ isDeleted: { $ne: true }, isActive: { $ne: false }, familyName: { $exists: true, $ne: "" } });
-    const families = [...new Set(members.map(m => m.familyName))].sort();
-    
-    if (!families.length) {
-      return renderScreen(bot, chatId, messageId, {
-        text: "❌ No families defined yet. Edit a member to set their Family Name.",
-        keyboard: [[{ text: "🔙 Back", callback_data: "members:list:0:active" }]]
-      });
-    }
-    const rows = families.map((f) => [{ text: `<b>👨‍👩‍👧 Family View</b>\n<i>${f}</i>`, callback_data: `members:famview:${f}` }]);
-    rows.push([{ text: "🔙 Back", callback_data: "members:list:0:active" }]);
-    await renderScreen(bot, chatId, messageId, { text: `<b>👨‍👩‍👧 Church Families</b>\n<i>Total grouped families: ${families.length}</i>`, keyboard: rows });
+  "members:family":async({bot,chatId,messageId,args})=>{
+    const members=await Member.find({isDeleted:{$ne:true},isActive:{$ne:false},familyName:{$exists:true,$nin:["",null]}}).sort({familyName:1,name:1});
+    const families=new Map();for(const m of members)if(m.familyName&&!families.has(m.familyName))families.set(m.familyName,m);
+    const p=pageOf([...families.values()],args[0]);
+    await renderScreen(bot,chatId,messageId,panel("Families",p.total?p.label:"No families recorded. Set a family name in a member profile.",[
+      ...p.items.map(m=>[button(m.familyName,`members:familyid:${m._id}:0`)]),...pager(p.page,p.pages,n=>`members:family:${n}`),[button("Directory","members:list:0:active")]
+    ]));
   },
-
-  "members:famview": async ({ bot, chatId, messageId, args }) => {
-    const f = args[0];
-    const members = await Member.find({ familyName: f, isDeleted: { $ne: true }, isActive: { $ne: false } }).sort({ name: 1 });
-    const rows = members.map((m) => [{ text: m.name, callback_data: `members:open:${m._id}` }]);
-    rows.push([{ text: "🔙 Back", callback_data: "members:family" }]);
-    await renderScreen(bot, chatId, messageId, { text: `<b>👨‍👩‍👧 Family View</b>\n<i>${f}</i>`, keyboard: rows });
+  "members:familyid":async({bot,chatId,messageId,args})=>{
+    const m=await Member.findById(args[0]);if(!m||m.isDeleted||!m.familyName)return "Family unavailable.";
+    const members=await Member.find({familyName:m.familyName,isDeleted:{$ne:true},isActive:{$ne:false}}).sort({name:1});
+    const p=pageOf(members,args[1]);
+    await renderScreen(bot,chatId,messageId,panel(m.familyName,p.label,[...p.items.map(member=>[button(member.name,`members:open:${member._id}`)]),...pager(p.page,p.pages,n=>`members:familyid:${m._id}:${n}`),[button("Families","members:family")]]));
   },
-
-  "members:trash": async ({ bot, chatId, messageId }) => {
-    const members = await Member.find({ isDeleted: true }).sort({ name: 1 });
-    if (!members.length) {
-      return renderScreen(bot, chatId, messageId, {
-        text: "🗃 Trash is empty",
-        keyboard: [[{ text: "🔙 Back", callback_data: "members:list:0:active" }]]
-      });
-    }
-    const rows = members.map((m) => [{ text: m.name, callback_data: `members:trashed:${m._id}` }]);
-    rows.push([{ text: "🔙 Back", callback_data: "members:list:0:active" }]);
-    await renderScreen(bot, chatId, messageId, { text: `<b>🗃 Trash Bin</b>\n<i>Deleted members: ${members.length}</i>`, keyboard: rows });
+  "members:famview":async(ctx)=>{
+    const m=await Member.findOne({familyName:ctx.args.join(":"),isDeleted:{$ne:true},isActive:{$ne:false}});
+    if(!m)return "Family unavailable.";return membersCallbacks["members:familyid"]({...ctx,args:[String(m._id),"0"]});
   },
-
+  "members:trash":async({bot,chatId,messageId,args})=>{
+    const members=await Member.find({isDeleted:true}).sort({name:1});const p=pageOf(members,args[0]);
+    await renderScreen(bot,chatId,messageId,panel("Trash",p.total?p.label:"Trash is empty.",[...p.items.map(m=>[button(m.name,`members:trashed:${m._id}`)]),...pager(p.page,p.pages,n=>`members:trash:${n}`),[button("Directory","members:list:0:active")]]));
+  },
   "members:trashed": async ({ bot, chatId, messageId, args }) => {
     const id = args[0];
     const m = await Member.findById(id);
-    if (!m) return bot.sendMessage(chatId, "❌ Not found");
+    if (!m || !m.isDeleted) return "Trashed member not found.";
     await renderScreen(bot, chatId, messageId, {
-      text: `<b>🗃 Trashed Record</b>\n<i>${m.name}</i>\n\n<blockquote>Do you want to restore this member to the active roster?</blockquote>`,
+      text: `<b>Trashed Record</b>\n<i>${escapeHtml(m.name)}</i>\n\n<blockquote>Do you want to restore this member to the active roster?</blockquote>`,
       keyboard: [
-        [{ text: "♻️ Restore", callback_data: `members:restore:${id}` }],
-        [{ text: "🔙 Back", callback_data: "members:trash" }]
+        [{ text: "Restore", callback_data: `members:restore:${id}` }],
+        [{ text: "Back", callback_data: "members:trash" }]
       ]
     });
   },
 
   "members:restore": async ({ bot, chatId, messageId, args }) => {
     const m = await Member.findById(args[0]);
-    if (m) {
+    if (!m?.isDeleted) return "Member is not in trash.";
+    if (m?.isDeleted) {
+      m.status = "active";
       m.isDeleted = false;
       await m.save();
     }
     await renderScreen(bot, chatId, messageId, {
-      text: `✅ Restored ${m ? m.name : "Member"}`,
-      keyboard: [[{ text: "🔙 Back", callback_data: "members:trash" }]]
+      text: `Restored ${m ? escapeHtml(m.name) : "Member"}`,
+      keyboard: [[{ text: "Back", callback_data: "members:trash" }]]
     });
   },
 
@@ -333,8 +273,9 @@ export const membersCallbacks = {
     await bot.sendMessage(chatId, "Enter a name, phone, role or family. Type /cancel to leave.");
   },
 
-  "members:open": async ({ bot, chatId, args }) => {
-    await sendProfile(bot, chatId, args[0]);
+  "members:open": async ({ bot, chatId, messageId,args }) => {
+    clearState(chatId);
+    await sendProfile(bot, chatId, args[0],messageId);
   },
 
   "members:edit": async ({ bot, chatId, messageId, args }) => {
@@ -346,44 +287,50 @@ export const membersCallbacks = {
     await renderScreen(bot, chatId, messageId, rolePickerScreen(args[0]));
   },
 
-  "members:setrole": async ({ bot, chatId, args }) => {
+  "members:setrole": async ({ bot, chatId, messageId,args }) => {
     const [id, role] = args;
     const m = await Member.findById(id);
-    if (!m) return "❌ Not found";
+    if (!m || m.isDeleted) return "Member unavailable.";
 
-    m.role = role || undefined;
+    if (!["","Member","Pastor","Elder","Deacon","Treasurer","Secretary","Worship Leader","Youth Leader"].includes(role)) return "Invalid role.";
+    m.role = role || "";
+    m.isPastor=/pastor/i.test(m.role);
     await m.save();
-    await sendProfile(bot, chatId, id);
-    return "✅ Role updated";
+    await sendProfile(bot, chatId, id,messageId);
   },
 
   "members:editfield": async ({ bot, chatId, args }) => {
     const [id, field] = args;
     const prompts = {
-      name:    "<b>✏️ Edit Name</b>\n\nSend new name:",
-      role:    "<b>✏️ Edit Role</b>\n\nSend a custom role/designation:",
-      dob:     "<b>✏️ Edit DOB</b>\n\nSend DOB as YYYY-MM-DD, or /clear to remove:",
-      wedding: "<b>✏️ Edit Wedding Date</b>\n\nSend wedding date as YYYY-MM-DD, or /clear to remove:",
-      family:  "<b>✏️ Edit Family</b>\n\nSend Family Name (e.g., 'Kumar Family'), or /clear to remove:"
+      name:    "<b>Edit Name</b>\n\nSend new name:",
+      role:    "<b>Edit Role</b>\n\nSend a custom role/designation:",
+      dob:     "<b>Edit DOB</b>\n\nSend DOB as YYYY-MM-DD, or /clear to remove:",
+      wedding: "<b>Edit Wedding Date</b>\n\nSend wedding date as YYYY-MM-DD, or /clear to remove:",
+      family:  "<b>Edit family</b>\n\nSend a family name or /clear to remove:",
+      phone:"<b>Edit phone</b>\n\nSend a phone number including country code, or /clear.",
+      address:"<b>Edit address</b>\n\nSend an address or /clear."
     };
 
+    if (!Object.hasOwn(prompts,field)) return "Unknown field.";
+    const m=await Member.findById(id);if(!m||m.isDeleted)return "Member unavailable.";
+    if(field==="wedding"&&!m.isMarried)return "Link a spouse before entering an anniversary.";
     setState(chatId, { type: "members.editField", id, field });
     await bot.sendMessage(chatId, prompts[field], { parse_mode: "HTML" });
-    return "✏️ Type in chat";
+    return "Type in chat";
   },
 
-  "members:toggle": async ({ bot, chatId, args }) => {
+  "members:toggle": async ({ bot, chatId, messageId,args }) => {
     const [id, field] = args;
     const m = await Member.findById(id);
-    if (!m) return "❌ Not found";
+    if (!m || m.isDeleted) return "Member unavailable.";
 
+    if (!["child","pastor","active"].includes(field)) return "Unknown field.";
     if (field === "child")  m.isChild  = !m.isChild;
-    if (field === "pastor") m.isPastor = !m.isPastor;
-    if (field === "active") m.isActive = m.isActive === false ? true : false;
+    if (field === "pastor") { m.isPastor=!m.isPastor;m.role=m.isPastor?"Pastor":""; }
+    if (field === "active") { m.status=m.isActive===false?"active":"inactive";m.isActive=m.status==="active"; }
     await m.save();
 
-    await sendProfile(bot, chatId, id);
-    return `✅ Toggled ${field}`;
+    await sendProfile(bot, chatId, id,messageId);
   },
 
   "members:delete": async ({ bot, chatId, messageId, args }) => {
@@ -391,8 +338,8 @@ export const membersCallbacks = {
     await renderScreen(bot, chatId, messageId, {
       text: "Remove this member?",
       keyboard: [[
-        { text: "✅ Yes", callback_data: `members:delyes:${id}` },
-        { text: "❌ No",  callback_data: `members:open:${id}` }
+        { text: "Yes", callback_data: `members:delyes:${id}` },
+        { text: "No",  callback_data: `members:open:${id}` }
       ]]
     });
   },
@@ -402,36 +349,38 @@ export const membersCallbacks = {
     await renderScreen(bot, chatId, messageId, await listScreen(0));
   },
 
-  "members:link": async ({ bot, chatId, args }) => {
-    const id = args[0];
-    const others = await Member.find({ _id: { $ne: id }, isDeleted: { $ne: true } });
-    const rows = others.map((m) => [{ text: m.name, callback_data: `members:linksel:${id}:${m._id}` }]);
-    rows.push([{ text: "🔙 Back", callback_data: `members:open:${id}` }]);
-    await bot.sendMessage(chatId, "Select spouse:", { reply_markup: { inline_keyboard: rows } });
+  "members:link":async({bot,chatId,messageId,args})=>{
+    const m=await Member.findById(args[0]);if(!m||m.isDeleted||m.isMarried||m.isActive===false)return "Member unavailable or already linked.";
+    const others=await Member.find({_id:{$ne:m._id},isDeleted:{$ne:true},isActive:{$ne:false},isMarried:{$ne:true},gender:{$ne:m.gender}}).sort({name:1});
+    const p=pageOf(others,args[1]);
+    await renderScreen(bot,chatId,messageId,panel("Link spouse",escapeHtml(m.name)+"\n"+(p.total?p.label:"No eligible unmarried members."),[...p.items.map(other=>[button(other.name,`members:pair:${m._id}:${other._id}`)]),...pager(p.page,p.pages,n=>`members:link:${m._id}:${n}`),[button("Cancel",`members:open:${m._id}`)]]));
   },
-
-  "members:linksel": async ({ bot, chatId, args }) => {
-    const [id, spouseId] = args;
-    setState(chatId, { type: "members.linkWedding", id, spouseId });
-    await bot.sendMessage(chatId, "Enter wedding date as YYYY-MM-DD, or /skip:");
+  "members:linksel":ctx=>membersCallbacks["members:pair"](ctx),
+  "members:pair":async({bot,chatId,messageId,args})=>{
+    const [id,spouseId]=args;
+    setState(chatId,{type:"members.linkWedding",id,spouseId});
+    await renderScreen(bot,chatId,messageId,panel("Wedding date","Enter YYYY-MM-DD or choose No date.",[[button("No date","members:linkskip"),button("Cancel",`members:open:${id}`)]]));
   },
-
+  "members:linkskip":async({bot,chatId})=>{
+    const state=getState(chatId);if(state?.type!=="members.linkWedding")return "This form has expired.";return membersStateHandlers["members.linkWedding"]({bot,chatId,state,text:"/skip"});
+  },
   "members:unlink": async ({ bot, chatId, messageId, args }) => {
     const id = args[0];
     await renderScreen(bot, chatId, messageId, {
       text: "Unlink spouse?",
       keyboard: [[
-        { text: "✅ Yes", callback_data: `members:unlinkyes:${id}` },
-        { text: "❌ No",  callback_data: `members:open:${id}` }
+        { text: "Yes", callback_data: `members:unlinkyes:${id}` },
+        { text: "No",  callback_data: `members:open:${id}` }
       ]]
     });
   },
 
-  "members:unlinkyes": async ({ bot, chatId, args }) => {
+  "members:unlinkyes": async ({ bot, chatId, messageId,args }) => {
     await unlinkSpouse(args[0]);
-    await sendProfile(bot, chatId, args[0]);
+    await sendProfile(bot, chatId, args[0],messageId);
   },
 
+  "members:picture":async({bot,chatId,args})=>{const m=await Member.findById(args[0]);if(!m||m.isDeleted||!m.photo)return "No photo available.";await bot.sendPhoto(chatId,m.photo,{caption:String(m.name).slice(0,800)});},
   "members:photo": async ({ bot, chatId, args }) => {
     setState(chatId, { type: "members.photo", memberId: args[0] });
     await bot.sendMessage(chatId, "Send photo:");
@@ -439,36 +388,37 @@ export const membersCallbacks = {
 
   "members:photodel": async ({ bot, chatId, args }) => {
     const id = args[0];
-    await Member.updateOne({ _id: id }, { $unset: { photo: "" } });
-    await bot.sendMessage(chatId, "✅ Photo removed");
+    await Member.updateOne({ _id: id, isDeleted: { $ne: true } }, { $unset: { photo: "" } });
+    await bot.sendMessage(chatId, "Photo removed");
     await sendProfile(bot, chatId, id);
   },
 
   "addmember:start": async ({ bot, chatId }) => {
     setState(chatId, { type: "members.addName" });
-    await bot.sendMessage(chatId, "<b>➕ Add New Member</b>\n\nPlease type the <b>Full Name</b> of the new member below:", { parse_mode: "HTML" });
+    await bot.sendMessage(chatId, "<b>Add New member</b>\n\nStep 1 of 3 · Enter full name", { parse_mode: "HTML" });
   },
 
   "addmember:continue": async ({ bot, chatId }) => {
     const state = getState(chatId);
-    if (!state?.draft) return;
+    if (state?.type!=="members.addConfirm") return "This form has expired.";
     await askGender(bot, chatId);
   },
 
   "addmember:cancel": async ({ bot, chatId }) => {
     clearState(chatId);
-    await bot.sendMessage(chatId, "❌ Cancelled");
+    await renderScreen(bot,chatId,null,await listScreen(0));
   },
 
+  "addmember:dobskip":async({bot,chatId})=>{const state=getState(chatId);if(state?.type!=="members.addDob")return "This form has expired.";return membersStateHandlers["members.addDob"]({bot,chatId,text:"/skip",state});},
   "addmember:gender": async ({ bot, chatId, args }) => {
     const state = getState(chatId);
-    if (!state?.draft) return;
+    if (state?.type!=="members.addGender" || !["male","female"].includes(args[0])) return "This form has expired.";
 
     state.draft.gender = args[0];
     state.type = "members.addDob";
     setState(chatId, state);
 
-    await bot.sendMessage(chatId, "Enter DOB as YYYY-MM-DD, or send /skip:");
+    await renderScreen(bot,chatId,null,panel("New member · 3 of 3","Enter date of birth as YYYY-MM-DD.",[[button("Skip","addmember:dobskip"),button("Cancel","addmember:cancel")]]));
   }
 };
 
@@ -500,6 +450,7 @@ export const membersStateHandlers = {
   "members.search": async ({ bot, chatId, text }) => searchMembers(bot, chatId, text),
 
   "members.addName": async ({ bot, chatId, text }) => {
+    if (!text.trim() || text.length>200) return bot.sendMessage(chatId,"Enter a name up to 200 characters.");
     const similar = await findSimilar(text);
 
     if (similar.length) {
@@ -507,12 +458,12 @@ export const membersStateHandlers = {
 
       return bot.sendMessage(
         chatId,
-        `⚠️ Similar member(s) already exist: ${similar.map((m) => m.name).join(", ")}\n\nContinue adding "${text}"?`,
+        `Similar member(s) already exist: ${similar.map((m) => m.name).join(", ")}\n\nContinue adding "${text}"?`,
         {
           reply_markup: {
             inline_keyboard: [[
-              { text: "✅ Continue", callback_data: "addmember:continue" },
-              { text: "❌ Cancel",   callback_data: "addmember:cancel" }
+              { text: "Continue", callback_data: "addmember:continue" },
+              { text: "Cancel",   callback_data: "addmember:cancel" }
             ]]
           }
         }
@@ -525,14 +476,14 @@ export const membersStateHandlers = {
 
   /* Guard: if user types text while on the duplicate-confirm screen, remind them to tap a button */
   "members.addConfirm": async ({ bot, chatId }) => {
-    await bot.sendMessage(chatId, "Please tap ✅ Continue or ❌ Cancel above.");
+    await bot.sendMessage(chatId, "Please tap Continue or Cancel above.");
   },
 
   "members.addDob": async ({ bot, chatId, text, state }) => {
     if (text === "/skip") return finishAddMember(bot, chatId, state.draft);
 
-    if (!DOB_RE.test(text)) {
-      return bot.sendMessage(chatId, "❌ Invalid format. Use YYYY-MM-DD or /skip:");
+    if (!isIsoDate(text)) {
+      return bot.sendMessage(chatId, "Invalid format. Use YYYY-MM-DD or /skip:");
     }
 
     state.draft.dob = text;
@@ -542,18 +493,18 @@ export const membersStateHandlers = {
   "members.linkWedding": async ({ bot, chatId, text, state }) => {
     const weddingDate = text === "/skip" ? null : text;
 
-    if (weddingDate && !DOB_RE.test(weddingDate)) {
-      return bot.sendMessage(chatId, "❌ Invalid format. Use YYYY-MM-DD or /skip:");
+    if (weddingDate && !isIsoDate(weddingDate)) {
+      return bot.sendMessage(chatId, "Invalid format. Use YYYY-MM-DD or /skip:");
     }
 
     try {
       await linkSpouses(state.id, state.spouseId, weddingDate);
       clearState(chatId);
-      await bot.sendMessage(chatId, "💍 Linked");
+
       await sendProfile(bot, chatId, state.id);
     } catch (err) {
       clearState(chatId);
-      await bot.sendMessage(chatId, `❌ Could not link: ${err.message}`);
+      await bot.sendMessage(chatId, `Could not link: ${err.message}`);
     }
   },
 
@@ -561,15 +512,15 @@ export const membersStateHandlers = {
     const { id, field } = state;
     const m = await Member.findById(id);
 
-    if (!m) {
+    if (!m || m.isDeleted) {
       clearState(chatId);
-      return bot.sendMessage(chatId, "❌ Member not found");
+      return bot.sendMessage(chatId, "Member not found");
     }
 
     try {
       if (field === "name") {
         if (!text || text === "/clear") {
-          return bot.sendMessage(chatId, "❌ Name can't be empty. Send a new name:");
+          return bot.sendMessage(chatId, "Name can't be empty. Send a new name:");
         }
 
         const oldName = m.name;
@@ -583,7 +534,7 @@ export const membersStateHandlers = {
           m.dob = undefined;
           m.birthday = undefined;
         } else {
-          if (!DOB_RE.test(text)) return bot.sendMessage(chatId, "❌ Invalid format. Use YYYY-MM-DD or /clear:");
+          if (!isIsoDate(text)) return bot.sendMessage(chatId, "Invalid format. Use YYYY-MM-DD or /clear:");
           m.dob = text;
           m.birthday = deriveMMDD(text);
         }
@@ -602,7 +553,7 @@ export const membersStateHandlers = {
             );
           }
         } else {
-          if (!DOB_RE.test(text)) return bot.sendMessage(chatId, "❌ Invalid format. Use YYYY-MM-DD or /clear:");
+          if (!isIsoDate(text)) return bot.sendMessage(chatId, "Invalid format. Use YYYY-MM-DD or /clear:");
           const mmdd = deriveMMDD(text);
           m.weddingDate = text;
           m.wedding = mmdd;
@@ -625,29 +576,33 @@ export const membersStateHandlers = {
         }
       } else if (field === "role") {
         if (text === "/clear") {
-          m.role = undefined;
+          m.role = "";
+          m.isPastor = false;
           await m.save();
         } else {
           m.role = text;
           await m.save();
         }
-      }
+      } else if (["phone","address"].includes(field)) {
+        if(field==="phone"&&text!=="/clear"&&!/^\+?[0-9 ()-]{7,24}$/.test(text))return bot.sendMessage(chatId,"Enter a valid phone number or /clear.");
+        m[field]=text==="/clear"?"":text;await m.save();
+      } else return "Unknown field.";
 
       clearState(chatId);
-      await bot.sendMessage(chatId, `✅ <b>Updated ${field}!</b>`, { parse_mode: "HTML" });
       await sendProfile(bot, chatId, id);
     } catch (err) {
       clearState(chatId);
       const friendly = err.code === 11000 ? "a member with that name already exists" : err.message;
-      await bot.sendMessage(chatId, `❌ Could not update: ${friendly}`);
+      await bot.sendMessage(chatId, `Could not update: ${friendly}`);
     }
   }
 };
 
 export const handlePhotoUpload = async ({ bot, chatId, fileId, state }) => {
-  await Member.updateOne({ _id: state.memberId }, { photo: fileId });
+  const result=await Member.updateOne({ _id: state.memberId, isDeleted: { $ne: true } }, { photo: fileId });
+  if(!result.matchedCount){clearState(chatId);return bot.sendMessage(chatId,"Member unavailable.");}
   clearState(chatId);
-  await bot.sendMessage(chatId, "✅ Photo saved");
+  await bot.sendMessage(chatId, "Photo saved");
   await sendProfile(bot, chatId, state.memberId);
 };
 

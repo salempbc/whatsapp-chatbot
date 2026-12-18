@@ -5,13 +5,13 @@ import { verifyBackupIntegrity } from "../../services/backupService.js";
 import { renderScreen } from "../ui.js";
 
 const exportOptionsScreen = () => ({
-  text: "<b>📤 Database Export & Backup</b>\n<i>Download a member roster or check encrypted backup status.</i>\n\n<blockquote>Choose an export format or backup option:</blockquote>",
+  text: "<b>Exports & backup</b>\n<i>Member CSV exports contain personal information. Share only with authorized staff.</i>",
   keyboard: [
-    [{ text: "✅ Active members only (CSV)", callback_data: "export:run:active" }],
-    [{ text: "👥 All members (CSV)",         callback_data: "export:run:all"    }],
-    [{ text: "💍 Married couples only (CSV)", callback_data: "export:run:married"}],
+    [{ text: "Active members only (CSV)", callback_data: "export:run:active" }],
+    [{ text: "All members (CSV)",         callback_data: "export:run:all"    }],
+    [{ text: "Married members (CSV)", callback_data: "export:run:married"}],
     [{ text: "Check encrypted backup", callback_data: "export:backup" }],
-    [{ text: "🏠 Home",                callback_data: "home:show"         }]
+    [{ text: "Home",                callback_data: "home:show"         }]
   ]
 });
 
@@ -22,7 +22,8 @@ export const exportCallbacks = {
       return renderScreen(bot, chatId, messageId, exportOptionsScreen());
     }
 
-    const filter = args[0]; // "active" | "all" | "married"
+    const filter = args[0];
+    if (!["active","all","married"].includes(filter)) return renderScreen(bot,chatId,messageId,exportOptionsScreen());
 
     let query = { isDeleted: { $ne: true } };
     if (filter === "active")  query.isActive = { $ne: false };
@@ -32,26 +33,26 @@ export const exportCallbacks = {
 
     if (!members.length) {
       return renderScreen(bot, chatId, messageId, {
-        text: "<blockquote>❌ <i>No members found matching this filter.</i></blockquote>",
-        keyboard: [[{ text: "🔙 Back", callback_data: "export:run" }]]
+        text: "<blockquote><i>No members found matching this filter.</i></blockquote>",
+        keyboard: [[{ text: "Back", callback_data: "export:run" }]]
       });
     }
 
     await renderScreen(bot, chatId, messageId, {
-      text: `<b>⏳ Generating Report...</b>\n<i>Processing ${members.length} records. Please wait.</i>`,
+      text: `<b>Generating Report...</b>\n<i>Processing ${members.length} records. Please wait.</i>`,
       keyboard: []
     });
 
     const filePath = await exportMembersToCSV(members, filter);
-    await bot.sendDocument(chatId, filePath, { caption: `📄 Export — ${filter} (${members.length} members)` });
+    try { await bot.sendDocument(chatId, filePath, { caption: `Member export — ${filter} (${members.length} records)` }); } finally { fs.unlink(filePath, () => {}); }
     
     // Clean up loading text
     await renderScreen(bot, chatId, messageId, {
-      text: `<b>✅ Report Generated</b>\n<i>Exported ${members.length} records.</i>`,
-      keyboard: [[{ text: "🔙 Back", callback_data: "export:run" }]]
+      text: `<b>Report Generated</b>\n<i>Exported ${members.length} records.</i>`,
+      keyboard: [[{ text: "Back", callback_data: "export:run" }]]
     });
 
-    fs.unlink(filePath, () => {});
+
   },
 
   "export:backup": async ({ bot, chatId, messageId }) => {

@@ -1,5 +1,6 @@
 import { getAuthoritativeUser } from "../services/userService.js";
-import { COMMANDS, parseCommand, canUse, SKIPPABLE_STATES } from "./commands.js";
+import { COMMANDS, parseCommand, canUse, SKIPPABLE_STATES, canClearField } from "./commands.js";
+import { withScreenContext } from "./ui.js";
 import { getState, clearState } from "./session.js";
 import { homeCallbacks, registerHome } from "./handlers/home.js";
 import { membersCallbacks, membersStateHandlers, handlePhotoUpload, searchMembers } from "./handlers/members.js";
@@ -14,8 +15,8 @@ import { eventsCallbacks, eventsStateHandlers } from "./handlers/events.js";
 import { tasksCallbacks, tasksStateHandlers, registerTasks } from "./handlers/tasks.js";
 import { bulletinCallbacks } from "./handlers/bulletin.js";
 import { usersCallbacks } from "./handlers/users.js";
-import { bibleCallbacks, registerBible } from "./handlers/bible.js";
-import { memorialCallbacks, registerMemorial } from "./handlers/memorial.js";
+import { bibleCallbacks, bibleStateHandlers, registerBible } from "./handlers/bible.js";
+import { memorialCallbacks, memorialStateHandlers, registerMemorial } from "./handlers/memorial.js";
 
 const callbackRoutes = {
   ...homeCallbacks,
@@ -37,6 +38,8 @@ const callbackRoutes = {
 
 const stateRoutes = {
   ...membersStateHandlers,
+  ...bibleStateHandlers,
+  ...memorialStateHandlers,
   ...templatesStateHandlers,
   ...settingsStateHandlers,
   ...reviewStateHandlers,
@@ -68,13 +71,24 @@ export const resolveCallbackHandler = (callbackData, routes = callbackRoutes) =>
 
 export const permissionForBotRoute = route => {
   if (/^members:(?:trash|trashed|restore|delete|delyes)(?::|$)/.test(route)) return "canDeleteMembers";
+  if (/^memorial:(?:confirmdelete|delete)(?::|$)/.test(route)) return "canDeleteMembers";
+  if (/^bible:(?:add|confirmdelete|delete)(?::|$)/.test(route)||route==="bible.add")return "canManageTemplates";
   const group = route.split(/[:.]/)[0];
   return { members:"canManageMembers", addmember:"canManageMembers", templates:"canManageTemplates", events:"canManageEvents", calendar:"canManageEvents", tasks:"canManageTasks", stats:"canViewAnalytics", export:"canExportData", upcoming:"canSendGreetings", review:"canSendGreetings", settings:"canEditSettings", users:"canManageUsers", auth:"canManageUsers", bible:"canSendGreetings", memorial:"canManageMembers", bulletin:"canManageEvents" }[group];
 };
 // One authorization decision per update, using current database permissions.
 export const registerRouter = (bot, { lookupUser = getAuthoritativeUser, getBotUsername = () => process.env.BOT_USERNAME || "" } = {}) => {
   const getUser = async id => lookupUser(id).catch(() => null);
-  const commands = new Map();
+  const commands = new Map(), pending = new Map();
+  // Serialize updates per private chat, so rapid button taps cannot submit the same draft twice.
+  const serial = (id, fn) => {
+    const previous = pending.get(id) || Promise.resolve();
+    const next = previous.catch(() => {}).then(fn);
+    pending.set(id, next);
+    return next.finally(() => { if (pending.get(id) === next) pending.delete(id); });
+  };
+  const view = (user, fn) => withScreenContext(route => route === "auth:request" || canUse(user, permissionForBotRoute(route)), fn);
+
   const register = (name, handler) => {
     if (!Object.hasOwn(COMMANDS, name) || commands.has(name)) throw new Error(`Duplicate or unknown bot command: ${name}`);
     commands.set(name, handler);
@@ -98,7 +112,7 @@ export const registerRouter = (bot, { lookupUser = getAuthoritativeUser, getBotU
     }
   }
 
-  bot.on("callback_query", async (q) => {
+  bot.on("callback_query", q => serial(q.message?.chat?.id, async () => {
     if (!q.data || !q.message || q.message.chat.type !== "private") return;
 
     const chatId = q.message.chat.id;
@@ -108,23 +122,27 @@ export const registerRouter = (bot, { lookupUser = getAuthoritativeUser, getBotU
     const isPublicCallback = q.data === "auth:request";
     const user = isPublicCallback ? null : await getUser(q.from?.id);
     if (!isPublicCallback && !canUse(user, permissionForBotRoute(q.data))) {
-      bot.answerCallbackQuery(q.id, { text: "❌ Unauthorized access", show_alert: true }).catch(() => {});
+      bot.answerCallbackQuery(q.id, { text: "Unauthorized access", show_alert: true }).catch(() => {});
       return;
     }
 
     const { handler, args } = resolveCallbackHandler(q.data, callbackRoutes);
     if (!handler) {
       console.warn(`⚠️ Unhandled callback route: [${q.data}]`);
-      bot.answerCallbackQuery(q.id, { text: "⚠️ Unknown or obsolete action" }).catch(() => {});
+      bot.answerCallbackQuery(q.id, { text: "Unknown or obsolete action" }).catch(() => {});
       return;
     }
 
+    let answered = false;
+    const answer = opts => { if (answered) return; answered = true; return bot.answerCallbackQuery(q.id, opts).catch(() => {}); };
+    const timer = setTimeout(() => answer(), 900);
     try {
-      const toast = await handler({ bot, chatId, messageId, args, query: q, user });
+      if (/^(?:home:|help:|members:(?:list|new|family|familyid|trash|trashed|open|edit)|tasks:(?:list|overdue|open)|events:(?:list|open)|review:(?:summary|item)|bible:page|calendar:|upcoming:|stats:|export:|bulletin:|users:|templates:(?:show|type|list|view)|memorial:)/.test(q.data)) clearState(chatId);
+      const toast = await view(user, () => handler({ bot, chatId, messageId, args, query: q, user }));
       if (typeof toast === "string") {
-        bot.answerCallbackQuery(q.id, { text: toast }).catch(() => {});
+        answer({ text: toast });
       } else {
-        bot.answerCallbackQuery(q.id).catch(() => {});
+        answer();
       }
     } catch (err) {
       if (!/message is not modified/i.test(err.message)) {
@@ -132,24 +150,19 @@ export const registerRouter = (bot, { lookupUser = getAuthoritativeUser, getBotU
         captureError({
           error: err,
           source: "telegram",
-          endpoint: `callback:${q.data}`,
+          endpoint: `callback:${q.data.split(":").slice(0,2).join(":")}`,
           userId: String(q.from?.id || chatId),
           userName: [q.from?.first_name, q.from?.last_name].filter(Boolean).join(" ") || q.from?.username || "",
-          context: {
-            callbackData: q.data,
-            chatId,
-            messageId,
-            user: q.from
-          }
+          context: { messageId }
         }).catch(() => {});
 
-        bot.sendMessage(chatId, "❌ Something went wrong while processing your request. Please try again or type /menu.").catch(() => {});
+        bot.sendMessage(chatId, "Could not complete this action. Try again or type /menu.").catch(() => {});
       }
-      bot.answerCallbackQuery(q.id, { text: "⚠️ Error occurred" }).catch(() => {});
-    }
-  });
+      answer({ text: "Could not complete action" });
+    } finally { clearTimeout(timer); }
+  }));
 
-  bot.on("message", async msg => {
+  bot.on("message", msg => serial(msg.chat?.id, async () => {
     if (!msg.text || msg.chat.type !== "private" || !msg.from?.id) return;
     const chatId = msg.chat.id;
     const text = msg.text.trim();
@@ -161,7 +174,7 @@ export const registerRouter = (bot, { lookupUser = getAuthoritativeUser, getBotU
     const user = await getUser(msg.from.id);
 
     if (command?.name === "start" && !command.invalid) {
-      try { await commands.get("start")(msg, command.args, user, state); }
+      try { await view(user, () => commands.get("start")(msg, command.args, user, state)); }
       catch (err) {
         console.error("Bot start failed:", err.message);
         await bot.sendMessage(chatId, "Could not open the menu. Try /start again.").catch(() => {});
@@ -189,18 +202,18 @@ export const registerRouter = (bot, { lookupUser = getAuthoritativeUser, getBotU
         clearState(chatId);
         if (spec.route) {
           const route = resolveCallbackHandler(spec.route);
-          await route.handler({ bot, chatId, messageId: null, args: route.args, user, msg });
-        } else await commands.get(name)(msg, args, user, state);
+          await view(user, () => route.handler({ bot, chatId, messageId: null, args: route.args, user, msg }));
+        } else await view(user, () => commands.get(name)(msg, args, user, state));
         return;
       }
-      if (command?.spec.stateOnly && (command.invalid || !state || !SKIPPABLE_STATES.has(state.type))) {
-        await bot.sendMessage(chatId, "Nothing to skip at this step. Use /cancel to leave the current form.");
+      if (command?.spec.stateOnly && (command.invalid || !state || (command.name === "skip" ? !SKIPPABLE_STATES.has(state.type) : !canClearField(state)))) {
+        await bot.sendMessage(chatId, "This option is not available at this step. Use /cancel to leave the current form.");
         return;
       }
       if (!state || !canUse(user, permissionForBotRoute(state.type))) return;
       const handler = stateRoutes[state.type];
       if (!handler) return;
-      await handler({ bot, chatId, text: command?.spec.stateOnly ? "/skip" : text, state, msg, user });
+      await view(user, () => handler({ bot, chatId, text: command?.spec.stateOnly ? "/" + command.name : text, state, msg, user }));
     } catch (err) {
       const endpoint = command ? `command:${command.name}` : `state:${state?.type}`;
       console.error(`Bot input error [${endpoint}]:`, err.message);
@@ -209,9 +222,9 @@ export const registerRouter = (bot, { lookupUser = getAuthoritativeUser, getBotU
       clearState(chatId);
       await bot.sendMessage(chatId, "Could not complete this action. Try again or type /menu.").catch(() => {});
     }
-  });
+  }));
 
-  bot.on("photo", async (msg) => {
+  bot.on("photo", msg => serial(msg.chat?.id, async () => {
     if (msg.chat.type !== "private" || !canUse(await getUser(msg.from?.id), "canManageMembers")) return;
 
     const chatId = msg.chat.id;
@@ -229,11 +242,11 @@ export const registerRouter = (bot, { lookupUser = getAuthoritativeUser, getBotU
         endpoint: "photo:upload",
         userId: String(msg.from?.id || chatId),
         userName: [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ") || msg.from?.username || "",
-        context: { state }
+        context: { stateType: state.type }
       }).catch(() => {});
 
       clearState(chatId);
       bot.sendMessage(chatId, "❌ Could not save photo").catch(() => {});
     }
-  });
+  }));
 };
