@@ -52,7 +52,7 @@ export async function workspaceOverview(user, now = new Date()) {
   });
   load("greetings","canSendGreetings",async()=>{
     const [upcoming,logs]=await Promise.all([
-      getUpcomingEvents(30),
+      getUpcomingEvents(30,{projection:"name spouseName birthday wedding isMarried",now}),
       GreetingLog.find({dateKey,year}).select("memberName spouseName type status").lean()
     ]);
     const upcomingItems=[...upcoming.birthdays.map(b=>({name:b.member.name,date:b.mmdd,type:"birthday",isToday:b.isToday})),...upcoming.weddings.map(w=>({name:w.member.name,spouseName:w.member.spouseName,date:w.mmdd,type:"wedding",isToday:w.isToday}))];

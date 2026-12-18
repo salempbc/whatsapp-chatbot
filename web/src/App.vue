@@ -2541,6 +2541,7 @@ export default {
     const taskNoteInputs = ref({});
 
     const loadTasks = async () => {
+      if (pageGroup(currentTab.value) === "today") return loadData();
       try {
         const [taskList, stats] = await Promise.all([
           apiCall('/tasks').catch(() => []),

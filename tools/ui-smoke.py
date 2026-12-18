@@ -23,8 +23,10 @@ def run():
    page.on('pageerror',lambda e: errs.append(str(e)))
    page.on('console',lambda m: warnings.append(m.text) if m.type in ('warning','error') else None)
    signed_in=True
+   completed_on_dashboard=False
    user={'id':'1','name':'Church Admin','role':'superadmin','permissions':permissions}
    def handle(route):
+    nonlocal completed_on_dashboard
     url=urlparse(route.request.url)
     if not route.request.url.startswith(base):
      return route.fulfill(status=200,body='',content_type='application/javascript') if 'telegram.org' in url.netloc else route.abort()
@@ -38,6 +40,8 @@ def run():
              'membership':{'active':6,'total':6,'families':3},'tasks':{'stats':{'total':2,'active':1,'completed':1,'overdue':1},'due':[{'_id':'task1','title':'Prepare Sunday service','status':'todo','priority':'high','dueDate':'2026-12-17','assignee':'Church office'}],'urgent':[{'_id':'task1','title':'Prepare Sunday service','status':'todo','priority':'high','dueDate':'2026-12-17'}]},
              'agenda':{'total':1,'events':[{'_id':'example','title':'Sunday Worship','category':'worship','startDate':'2026-12-20','startTime':'09:00','status':'scheduled'}]},'greetings':{'today':1,'upcomingCount':1,'upcoming':[{'name':'Aaron Example','date':'12-18','type':'birthday','isToday':True}],'drafts':1,'pending':1,'shared':0,'skipped':0},
              'scheduler':{'recoveryIntervalMinutes':2,'jobs':[{'name':'morning','dueTime':'06:00','status':'completed','completedAt':'2026-12-18T00:30:00Z'},{'name':'reminder','dueTime':'20:00','status':'scheduled'}]}}
+      if completed_on_dashboard:
+       value['tasks']={'stats':{'total':2,'active':0,'completed':2,'overdue':0},'due':[],'urgent':[]}
       if user['role']=='volunteer':
        value.update(membership=None,tasks=None,agenda=None,scheduler=None)
       return route.fulfill(status=200,json=value)
@@ -46,6 +50,7 @@ def run():
      if endpoint.startswith('/workspace/record/members/'):
       return route.fulfill(status=200,json=members[0])
      if endpoint=='/tasks/task1' and route.request.method=='PUT':
+      completed_on_dashboard=True
       return route.fulfill(status=200,json={'_id':'task1','status':'completed'})
      data={'/auth/verify' :{'success':True,'user':user,'csrfToken':'fixture'},'/me':{'user':user},'/members':members,'/upcoming':{'birthdays':[{'member':members[0],'mmdd':'12-18','isToday':True}], 'weddings':[]},'/tasks':[{'_id':'task1','title':'Prepare Sunday service','status':'pending','priority':'high','dueDate':'2026-12-20','category':'general','description':'Review the order of service','subtasks':[],'notes':[],'attachments':[],'tags':['service']},{'_id':'task2','title':'Review announcements','status':'completed','priority':'low','category':'general','subtasks':[],'notes':[],'attachments':[],'tags':[]}],'/templates':[{'_id':'template1','type':'birthday','category':'formal','content':'May God bless you, {name}.'}],'/settings':{'sendTime':'06:00','reminderTime':'20:00','customFields':[]},'/users':{'users':[],'superAdminId':'1','currentUser':user},'/tasks/stats':{'total':2,'active':1,'completed':1,'overdue':1},'/events':[{'_id':'example','title':'Sunday Worship','category':'worship','startDate':'2026-12-20','startTime':'09:00','status':'scheduled'}],'/reports/stats':{'members':{'activeCount':6,'inactiveCount':0,'archivedCount':0}},'/reports/data-quality':{'healthScore':95,'inconsistencies':[{'name':'Aaron Example','issue':'Missing contact information','type':'warning'}]},'/errors':{'errors':[]},'/backup/health':{'success':True,'health':{'healthy':False}},'/auth/logout':{'success':True}}.get(endpoint,[])
      return route.fulfill(status=200,json=data)
@@ -69,7 +74,8 @@ def run():
     page.get_by_role('button',name='Expand navigation').click()
    if width==1440:
     page.get_by_role('button',name='Complete Prepare Sunday service').click()
-    page.wait_for_selector('.today-page')
+    page.get_by_text('No tasks in this view.',exact=True).wait_for()
+    assert page.get_by_role('button',name='Complete Prepare Sunday service').count()==0
     assert '/api/tasks/task1' in paths
     page.get_by_role('button',name='Search workspace').click()
     page.get_by_role('combobox',name='Search workspace').fill('Aaron')
