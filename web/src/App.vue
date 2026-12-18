@@ -657,7 +657,7 @@
 
             <input
               id="command-palette-input" aria-label="Search workspace"
-              v-model="commandPaletteQuery"
+              v-model="commandPaletteQuery" maxlength="80" role="combobox" aria-autocomplete="list" aria-controls="workspace-results" aria-expanded="true" :aria-activedescendant="commandPaletteResults.length ? 'workspace-result-'+commandPaletteSelectedIndex : undefined"
               @keydown.down.prevent="navigateCommandPalette(1)"
               @keydown.up.prevent="navigateCommandPalette(-1)"
               @keydown.enter.prevent="commandPaletteResults[commandPaletteSelectedIndex] && executeCommandPaletteItem(commandPaletteResults[commandPaletteSelectedIndex])"
@@ -669,21 +669,22 @@
           </div>
 
           <!-- Results List -->
-          <div class="overflow-y-auto p-2 space-y-1 divide-y divide-slate-100 dark:divide-slate-800/40">
-            <div v-if="commandPaletteResults.length === 0" class="py-8 text-center text-xs text-slate-400">
+          <div id="workspace-results" role="listbox" aria-label="Search results" class="overflow-y-auto p-2 space-y-1 divide-y divide-slate-100 dark:divide-slate-800/40">
+            <p v-if="workspaceSearchState==='loading'" role="status" class="muted p-2">Searching records…</p><p v-if="workspaceSearchState==='error'" role="status" class="muted p-2">Record search unavailable. Navigation still works.</p>
+            <div v-if="commandPaletteResults.length === 0 && workspaceSearchState!=='loading'" class="py-8 text-center text-xs text-slate-400">
               No matching members, tasks, or actions found.
             </div>
 
             <div
               v-for="(item, idx) in commandPaletteResults"
-              :key="item.id || idx"
+              :key="item.id || idx" :id="'workspace-result-'+idx" role="option" :aria-selected="commandPaletteSelectedIndex===idx"
               @click="executeCommandPaletteItem(item)"
               @mouseenter="commandPaletteSelectedIndex = idx"
               class="flex items-center justify-between p-3 rounded-2xl cursor-pointer transition-colors text-xs"
               :class="commandPaletteSelectedIndex === idx ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-900 dark:text-indigo-200' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'"
             >
               <div class="flex items-center gap-2.5 min-w-0">
-                <span class="text-base flex-shrink-0">{{ item.icon }}</span>
+                <WorkspaceIcon :name="item.icon" />
                 <div class="truncate">
                   <div class="font-bold text-slate-900 dark:text-white">{{ item.title }}</div>
                   <div class="text-[10px] text-slate-400 truncate">{{ item.subtitle }}</div>
@@ -754,6 +755,7 @@
 import { ref, computed, onMounted, onUnmounted, watch, onErrorCaptured, nextTick, defineAsyncComponent } from 'vue';
 import { sendClientError } from './telemetry.js';
 import { dialogFocus } from "./lib/dialog.js";
+import WorkspaceIcon from "./components/WorkspaceIcon.vue";
 import WorkspaceShell from './components/WorkspaceShell.vue';
 import { accessibleDestinations, hasPermission, pageFromPath, pageGroup, pathForPage } from './lib/navigation.js';
 
@@ -934,7 +936,7 @@ const TodayPage = defineAsyncComponent(() => import('./features/TodayPage.vue'))
 
 export default {
   directives: { dialog: dialogFocus },
-  components: { WorkspaceShell, MembersPage, UpcomingPage, TemplatesPage, EventsPage, TasksPage, AnalyticsPage, SettingsPage, FastEntryPage, MemberFormPage, TemplateFormPage, TodayPage },
+  components: { WorkspaceIcon, WorkspaceShell, MembersPage, UpcomingPage, TemplatesPage, EventsPage, TasksPage, AnalyticsPage, SettingsPage, FastEntryPage, MemberFormPage, TemplateFormPage, TodayPage },
   setup() {
     // Theme Management (Supports Telegram Dark/Light + System + Manual Toggle)
     const isDark = ref(false);
@@ -1043,9 +1045,11 @@ export default {
     const churchEvents = ref([]);
     const tasks = ref([]);
     const churchStats = ref(null);
+    const workspaceOverview = ref(null);
+    const schedulerStatus = ref(null);
     const dataQuality = ref(null);
     const errorLogs = ref([]);
-    const errorStats = ref({ total: 0, unresolved: 0 });
+    const errorStats = ref({ total: null, unresolved: null });
     const errorLoading = ref(false);
     const errorFilter = ref('all'); // 'all', 'unresolved', 'resolved', 'telegram', 'express'
     const errorSearch = ref('');
@@ -1232,7 +1236,7 @@ export default {
         const detail = await res.json().catch(() => null);
         throw Object.assign(new Error(detail?.error || `Request failed (${res.status})`), { status: res.status });
       }
-      const result = await res.json().catch(() => ({}));
+      const result = await res.json().catch(() => { throw new Error('The server returned an unexpected response. Please retry.'); });
       if (requestEpoch !== authEpoch) throw new Error('Session changed');
       return result;
     };
@@ -1284,9 +1288,11 @@ export default {
       churchEvents.value = [];
       tasks.value = [];
       churchStats.value = null;
+      workspaceOverview.value = null;
+      schedulerStatus.value = null;
       dataQuality.value = null;
       errorLogs.value = [];
-      errorStats.value = { total: 0, unresolved: 0 };
+      errorStats.value = { total: null, unresolved: null };
       authorizedUsers.value = [];
       selectedIds.value = [];
       selectedTaskIds.value = [];
@@ -1641,20 +1647,26 @@ export default {
           });
         };
         const list = (r, field) => Array.isArray(r) ? r : r?.[field] || [];
+        if (page === 'today') jobs.push(async()=>{
+          try { const value=await apiCall('/workspace/overview'); if(epoch===loadEpoch&&authenticated.value)workspaceOverview.value=value; }
+          catch{if(epoch===loadEpoch&&authenticated.value){workspaceOverview.value=null;dataLoadError.value='Dashboard could not be loaded. Please retry.';}}
+        });
         if (page === 'members') add('canManageMembers', '/members', r=>members.value=list(r,'members'), ()=>members.value=[]);
-        if (['members','today','upcoming'].includes(page)) add('canSendGreetings','/upcoming?days=30', r=>upcomingEvents.value=r || {birthdays:[],weddings:[]}, ()=>upcomingEvents.value={birthdays:[],weddings:[]});
-        if (['today','events'].includes(page)) add('canManageEvents','/events', r=>churchEvents.value=list(r,'events'), ()=>churchEvents.value=[]);
+        if (['members','upcoming'].includes(page)) add('canSendGreetings','/upcoming?days=30', r=>upcomingEvents.value=r || {birthdays:[],weddings:[]}, ()=>upcomingEvents.value={birthdays:[],weddings:[]});
+        if (page === 'events') add('canManageEvents','/events', r=>churchEvents.value=list(r,'events'), ()=>churchEvents.value=[]);
         if (page === 'tasks') add('canManageTasks','/tasks', r=>tasks.value=list(r,'tasks'), ()=>tasks.value=[]);
-        if (['tasks','today'].includes(page)) add('canManageTasks','/tasks/stats',r=>taskStats.value=r || defaultTaskStats(),()=>taskStats.value=defaultTaskStats());
+        if (page === 'tasks') add('canManageTasks','/tasks/stats',r=>taskStats.value=r || defaultTaskStats(),()=>taskStats.value=defaultTaskStats());
         if (page === 'templates') add('canManageTemplates','/templates',r=>templates.value=list(r,'templates'),()=>templates.value=[]);
         if (['members','settings'].includes(page)) add('canEditSettings','/settings',r=>settings.value={...settings.value,...r},()=>settings.value={sendTime:'06:00',reminderTime:'20:00',customFields:[]});
         if (page === 'analytics') {
           add('canViewAnalytics','/reports/stats',r=>churchStats.value=r,()=>churchStats.value=null);
           add('canViewAnalytics','/reports/data-quality',r=>dataQuality.value=r,()=>dataQuality.value=null);
-          add('canViewAnalytics','/errors',r=>{errorLogs.value=r?.errors || r?.logs || [];},()=>errorLogs.value=[]);
+          add('canViewAnalytics','/errors',r=>{errorLogs.value=r?.errors || r?.logs || [];errorStats.value={total:r?.total??null,unresolved:r?.unresolvedCount??null};},()=>{errorLogs.value=[];errorStats.value={total:null,unresolved:null};});
+          add('canManageMembers','/members',r=>members.value=list(r,'members'),()=>members.value=[]);
         }
         if (page === 'settings') {
           add('canManageUsers','/users',r=>{authorizedUsers.value=r.users || [];superAdminId.value=r.superAdminId || '';},()=>authorizedUsers.value=[]);
+          add('canEditSettings','/scheduler/status',r=>schedulerStatus.value=r,()=>schedulerStatus.value=null);
           add('canEditSettings','/backup/health',r=>backupHealth.value=r.health || null,()=>backupHealth.value=null);
         }
         await Promise.all(jobs.map(job=>job()));
@@ -3171,6 +3183,7 @@ export default {
       try {
         await apiCall('/settings', 'POST', settings.value);
         showToast('Settings saved successfully');
+        schedulerStatus.value=await apiCall('/scheduler/status').catch(()=>null);
       } catch (e) {
         tg.showAlert(e.message);
       } finally {
@@ -3273,11 +3286,11 @@ export default {
         const res = await apiCall(url);
         errorLogs.value = res.logs || [];
         errorStats.value = {
-          total: res.total || 0,
-          unresolved: res.unresolvedCount || 0
+          total: res.total ?? null,
+          unresolved: res.unresolvedCount ?? null
         };
       } catch (e) {
-        // Silently fail or minimal toast if error table is unavailable
+        errorLogs.value=[];errorStats.value={total:null,unresolved:null};showToast('Unable to load error logs.');
       } finally {
         errorLoading.value = false;
       }
@@ -3509,24 +3522,39 @@ export default {
       commandPaletteSelectedIndex.value = 0;
     };
 
+    const workspaceSearchResults=ref([]);
+    const workspaceSearchState=ref("idle");
+    watch([commandPaletteQuery,commandPaletteOpen],([input,open],_previous,onCleanup)=>{
+      workspaceSearchResults.value=[];commandPaletteSelectedIndex.value=0;workspaceSearchState.value="idle";
+      const q=input.trim();
+      if(!open||q.length<2)return;
+      if(q.length>80){workspaceSearchState.value="too_long";return;}
+      let valid=true;
+      workspaceSearchState.value="loading";
+      const timer=setTimeout(async()=>{
+        try{
+          const data=await apiCall('/workspace/search?q='+encodeURIComponent(q));
+          if(valid&&authenticated.value){workspaceSearchResults.value=Array.isArray(data.results)?data.results:[];workspaceSearchState.value="ready";}
+        }catch{if(valid)workspaceSearchState.value="error";}
+      },250);
+      onCleanup(()=>{valid=false;clearTimeout(timer);});
+    });
     const commandPaletteResults = computed(() => {
       const q = commandPaletteQuery.value.trim().toLowerCase();
       const results = [];
 
       // 1. Core Actions & Navigation
-      const permissions = {add_member:'canManageMembers',fast_entry:'canManageMembers',add_event:'canManageEvents',add_task:'canManageTasks',import_csv:'canManageMembers',export_csv:'canExportData',export_ics:'canExportData',tab_wishes:'canSendGreetings',tab_reports:'canViewAnalytics',tab_settings:'canEditSettings'};
+      const permissions = {add_member:'canManageMembers',fast_entry:'canManageMembers',add_event:'canManageEvents',add_task:'canManageTasks',import_csv:'canManageMembers',export_csv:'canExportData',export_ics:'canManageEvents',tab_wishes:'canSendGreetings',tab_reports:'canViewAnalytics',tab_settings:'canEditSettings'};
       const actions = [
-        { id: 'act:add_member', title: 'Add New Member', subtitle: 'Add a new member to the church directory', icon: '👤', category: 'Action', action: () => openMemberForm() },
-        { id: 'act:fast_entry', title: 'Fast Member Entry', subtitle: 'Quickly batch-add family members with presets', icon: '⚡', category: 'Action', action: () => openFastEntry() },
-        { id: 'act:add_event', title: 'Schedule Church Event', subtitle: 'Add worship service, prayer vigil, or fellowship', icon: '📅', category: 'Action', action: () => openEventForm() },
-        { id: 'act:add_task', title: 'Create Ministry Task', subtitle: 'Add a new administrative follow-up task', icon: '📋', category: 'Action', action: () => openTaskForm() },
-        { id: 'act:import_csv', title: 'Import Members CSV', subtitle: 'Bulk import church member roster spreadsheet', icon: '📥', category: 'Action', action: () => openImportModal() },
-        { id: 'act:export_csv', title: 'Export Members CSV', subtitle: 'Download church directory as UTF-8 CSV', icon: '📤', category: 'Action', action: () => exportCSV() },
-        { id: 'act:export_ics', title: 'Export Church Calendar (.ics)', subtitle: 'Export RFC-compliant calendar feed', icon: '📆', category: 'Action', action: () => exportICS() },
-        { id: 'act:tab_wishes', title: 'Wishes & Celebrations', subtitle: 'View today & upcoming birthdays and anniversaries', icon: '✨', category: 'Navigation', action: () => { currentTab.value = 'upcoming'; } },
-        { id: 'act:tab_reports', title: 'Church Analytics & Reports', subtitle: 'Demographics, health score, and ratios', icon: '📊', category: 'Navigation', action: () => { currentTab.value = 'analytics'; } },
-        { id: 'act:tab_settings', title: 'Church Settings & Logs', subtitle: 'Configure notification times and error logs', icon: '⚙️', category: 'Navigation', action: () => { currentTab.value = 'settings'; } },
-        { id: 'act:toggle_theme', title: 'Toggle Light / Dark Mode', subtitle: 'Switch color theme', icon: isDark.value ? '☀️' : '🌙', category: 'Preference', action: () => toggleTheme() }
+        { id: 'act:add_member', title: 'Add New Member', subtitle: 'Add a new member to the church directory', icon: 'people', category: 'Action', action: () => openMemberForm() },
+        { id: 'act:fast_entry', title: 'Fast Member Entry', subtitle: 'Quickly batch-add family members with presets', icon: 'people', category: 'Action', action: () => openFastEntry() },
+        { id: 'act:add_event', title: 'Schedule Church Event', subtitle: 'Add worship service, prayer vigil, or fellowship', icon: 'calendar', category: 'Action', action: () => openEventForm() },
+        { id: 'act:add_task', title: 'Create Ministry Task', subtitle: 'Add a new administrative follow-up task', icon: 'tasks', category: 'Action', action: () => openTaskForm() },
+        { id: 'act:import_csv', title: 'Import Members CSV', subtitle: 'Bulk import church member roster spreadsheet', icon: 'document', category: 'Action', action: () => openImportModal() },
+        { id: 'act:export_csv', title: 'Export Members CSV', subtitle: 'Download church directory as UTF-8 CSV', icon: 'document', category: 'Action', action: () => exportCSV() },
+        { id: 'act:export_ics', title: 'Export Church Calendar (.ics)', subtitle: 'Export RFC-compliant calendar feed', icon: 'calendar', category: 'Action', action: () => exportICS() },
+        ...availablePages.value.map(item=>({id:"nav:"+item.id,title:item.label,subtitle:"Open "+item.label.toLowerCase(),icon:item.icon,category:"Navigation",action:()=>navigatePage(item.id)})),
+        { id: 'act:toggle_theme', title: 'Toggle Light / Dark Mode', subtitle: 'Switch color theme', icon: isDark.value ? 'sun' : 'moon', category: 'Preference', action: () => toggleTheme() }
       ].filter(action => !permissions[action.id.slice(4)] || can(permissions[action.id.slice(4)]));
 
       if (!q) {
@@ -3540,68 +3568,12 @@ export default {
         }
       }
 
-      // Filter members
-      if (can("canManageMembers") && members.value && members.value.length > 0) {
-        let memberMatches = 0;
-        for (const m of members.value) {
-          if (memberMatches >= 6) break;
-          const nameMatch = m.name && m.name.toLowerCase().includes(q);
-          const phoneMatch = m.phone && m.phone.includes(q);
-          const familyMatch = m.familyName && m.familyName.toLowerCase().includes(q);
-          const roleMatch = m.role && m.role.toLowerCase().includes(q);
-
-          if (nameMatch || phoneMatch || familyMatch || roleMatch) {
-            results.push({
-              id: `mem:${m._id}`,
-              title: m.name,
-              subtitle: `${m.role || 'Member'}${m.phone ? ' • ' + m.phone : ''}${m.familyName ? ' • ' + m.familyName : ''}`,
-              icon: '👤',
-              category: 'Member',
-              action: () => openMemberForm(m)
-            });
-            memberMatches++;
-          }
-        }
+      for(const record of workspaceSearchResults.value){
+        results.push({id:record.kind+":"+record.id,title:record.title,subtitle:record.subtitle,
+          icon:record.kind==="members"?"people":record.kind==="events"?"calendar":"tasks",
+          category:record.kind==="members"?"Member":record.kind==="events"?"Event":"Task",
+          action:()=>openWorkspaceRecord(record.kind,record.id)});
       }
-
-      // Filter church events
-      if (churchEvents.value && churchEvents.value.length > 0) {
-        let eventMatches = 0;
-        for (const ev of churchEvents.value) {
-          if (eventMatches >= 4) break;
-          if (ev.title?.toLowerCase().includes(q) || ev.category?.toLowerCase().includes(q) || ev.venue?.toLowerCase().includes(q)) {
-            results.push({
-              id: `ev:${ev._id}`,
-              title: ev.title,
-              subtitle: `📅 ${ev.startDate || 'Upcoming'}${ev.startTime ? ' at ' + ev.startTime : ''} • ${ev.category || 'Event'}`,
-              icon: '📅',
-              category: 'Event',
-              action: () => openEventForm(ev)
-            });
-            eventMatches++;
-          }
-        }
-      }
-
-      // Filter tasks
-      if (can("canManageTasks") && tasks.value && tasks.value.length > 0) {
-        let taskMatches = 0;
-        for (const t of tasks.value) {
-          if (taskMatches >= 4) break;
-          if (t.title?.toLowerCase().includes(q) || t.assignee?.toLowerCase().includes(q) || (t.tags && t.tags.some(tag => tag.toLowerCase().includes(q)))) {
-            results.push({
-              id: `task:${t._id}`,
-              title: t.title,
-              subtitle: `Priority: ${t.priority || 'medium'} • Due: ${t.dueDate || 'No date'} • Assignee: ${t.assignee || 'Admin'}`,
-              icon: '📋',
-              category: 'Task',
-              action: () => openTaskForm(t)
-            });
-            taskMatches++;
-          }
-        }
-      }
-
       return results;
     });
 
@@ -3617,9 +3589,25 @@ export default {
       const len = commandPaletteResults.value.length;
       if (len === 0) return;
       commandPaletteSelectedIndex.value = (commandPaletteSelectedIndex.value + delta + len) % len;
+      nextTick(()=>document.getElementById("workspace-result-"+commandPaletteSelectedIndex.value)?.scrollIntoView({block:"nearest"}));
     };
 
+    const openWorkspaceRecord = async (kind,id) => {
+      try {
+        const record=await apiCall('/workspace/record/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id));
+        if(!authenticated.value||!record?._id)return;
+        if(kind==='members'&&can('canManageMembers'))openMemberForm(record);
+        if(kind==='events'&&can('canManageEvents'))openEventForm(record);
+        if(kind==='tasks'&&can('canManageTasks'))openTaskForm(record);
+      }catch(err){showToast(err.message||'Could not open record');}
+    };
+    const completeDashboardTask=async id=>{
+      await apiCall('/tasks/'+encodeURIComponent(id),'PUT',{status:'completed'});
+      showToast('Task completed');
+      await loadData();
+    };
     const featureContext = {
+      workspaceOverview,schedulerStatus,openWorkspaceRecord,completeDashboardTask,
       authenticated, availablePages, can, navigatePage, apiCall,
       loadData,
       isDark, toggleTheme,
@@ -3658,7 +3646,7 @@ export default {
       openAddUserModal, openEditUserModal, onUserRoleChange, saveUserAction, deleteUserAction, toggleUserStatusAction, openInviteModal,
       loadUsers, generateInviteLink, copyInviteLink, shareInviteWhatsApp, approveUserAction, revokeUserAction,
       getAge, computeAge, getInitials, avatarStyle, photoUrl, getCelebrationPill, getRoleBadge, formatEndpoint,
-      commandPaletteOpen, commandPaletteQuery, commandPaletteResults, commandPaletteSelectedIndex,
+      commandPaletteOpen, commandPaletteQuery, commandPaletteResults, commandPaletteSelectedIndex, workspaceSearchState,
       openCommandPalette, closeCommandPalette, executeCommandPaletteItem, navigateCommandPalette,
       isOfflineMode, backupHealth, backupVerifying, loadBackupHealth, runBackupVerificationAction
     };

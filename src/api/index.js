@@ -18,6 +18,7 @@ import settingsRoutes from "./routes/settings.js";
 import greetingsRoutes from "./routes/greetings.js";
 import usersRoutes from "./routes/users.js";
 import errorsRoutes from "./routes/errors.js";
+import workspaceRoutes from "./routes/workspace.js";
 
 export { clientErrorLimiter, loginLimiter, authVerifyLimiter, inviteLimiter } from "./limiters.js";
 
@@ -260,6 +261,7 @@ router.use(settingsRoutes);
 router.use(greetingsRoutes);
 router.use(usersRoutes);
 router.use(errorsRoutes);
+router.use(workspaceRoutes);
 
 router.use((req, res) => res.status(404).json({ error: "API endpoint not found", code: "NOT_FOUND" }));
 

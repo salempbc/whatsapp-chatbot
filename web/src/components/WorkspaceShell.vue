@@ -6,20 +6,22 @@ import { pageGroup, pathForPage } from '../lib/navigation.js';
 const props = defineProps({ page: String, items: Array, user: Object, dark: Boolean, offline: Boolean });
 const emit = defineEmits(['navigate','search','theme','logout']);
 const moreOpen = ref(false);
+const collapsed = ref(localStorage.getItem('spbc_sidebar')==='collapsed');
+const toggleSidebar=()=>{collapsed.value=!collapsed.value;localStorage.setItem('spbc_sidebar',collapsed.value?'collapsed':'expanded');};
 const current = computed(() => props.items.find(item => item.id === pageGroup(props.page)));
 const mobileItems = computed(() => props.items.filter(item => ['today','members','events','upcoming'].includes(item.id)));
 watch(() => props.page, () => { moreOpen.value = false; });
 const go = id => { moreOpen.value = false; emit('navigate', id); };
 </script>
 <template>
-  <div class="workspace">
+  <div :class="['workspace', {'sidebar-collapsed':collapsed}]">
     <a href="#workspace-content" class="skip-link">Skip to content</a>
     <aside class="workspace-sidebar" aria-label="Workspace navigation">
-      <a class="workspace-brand" href="/today" @click.prevent="go('today')">
+      <a class="workspace-brand" href="/today" aria-label="Salem PBC home" @click.prevent="go('today')">
         <span class="church-mark" aria-hidden="true"></span><span><strong>Salem PBC</strong><small>Church administration</small></span>
       </a>
       <nav class="workspace-nav" aria-label="Main navigation">
-        <a v-for="item in items" :key="item.id" :href="item.path" :aria-current="pageGroup(page)===item.id ? 'page' : undefined" :class="{ active: pageGroup(page)===item.id }" @click.prevent="go(item.id)">
+        <a v-for="item in items" :key="item.id" :href="item.path" :title="collapsed?item.label:undefined" :aria-label="item.label" :aria-current="pageGroup(page)===item.id ? 'page' : undefined" :class="{ active: pageGroup(page)===item.id }" @click.prevent="go(item.id)">
           <WorkspaceIcon :name="item.icon" /> <span>{{ item.label }}</span>
         </a>
       </nav>
@@ -31,7 +33,7 @@ const go = id => { moreOpen.value = false; emit('navigate', id); };
     </aside>
     <div class="workspace-main">
       <header class="workspace-topbar">
-        <div class="workspace-location"><span class="church-mark mobile-brand" aria-hidden="true"></span><div><span class="workspace-church-name">Salem PBC</span><span class="workspace-breadcrumb"> / </span><strong>{{ current?.label || 'Workspace' }}</strong></div></div>
+        <div class="workspace-location"><button class="workspace-icon-button desktop-sidebar-toggle" :aria-label="collapsed?'Expand navigation':'Collapse navigation'" :aria-expanded="!collapsed" @click="toggleSidebar"><WorkspaceIcon name="sidebar"/></button><span class="church-mark mobile-brand" aria-hidden="true"></span><div><span class="workspace-church-name">Salem PBC</span><span class="workspace-breadcrumb"> / </span><strong>{{ current?.label || 'Workspace' }}</strong></div></div>
         <div class="workspace-actions">
           <span v-if="offline" class="offline-chip">Offline</span>
           <button @click="emit('search')" class="workspace-search" aria-label="Search workspace"><WorkspaceIcon name="search"/><span>Search</span><kbd>Ctrl K</kbd></button>

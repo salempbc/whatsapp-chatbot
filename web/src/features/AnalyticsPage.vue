@@ -1,135 +1,59 @@
 <script>
+import { computed,ref } from "vue";
+import DistributionChart from "../components/DistributionChart.vue";
 export default {
+  components:{DistributionChart},
   props: { context: { type: Object, required: true } },
-  setup(props) { return props.context; }
+  setup(props) {
+    const c=props.context;
+    const membership=computed(()=>c.churchStats.value?.membership||c.churchStats.value?.members||null);
+    const taskReport=computed(()=>c.churchStats.value?.tasks||null);
+    const greetingReport=computed(()=>c.churchStats.value?.greetings||null);
+    const qualityFilter=ref("all"),qualityQuery=ref(""),qualityPage=ref(1);
+    const qualityIssues=computed(()=>(c.dataQuality.value?.issues||c.dataQuality.value?.inconsistencies||[]).filter(i=>
+      (qualityFilter.value==="all"||String(i.severity||i.type).toUpperCase()===qualityFilter.value)&&
+      (String(i.memberName||i.name)+" "+i.issue).toLowerCase().includes(qualityQuery.value.toLowerCase())));
+    const issuePages=computed(()=>Math.max(1,Math.ceil(qualityIssues.value.length/8)));
+    const visibleIssues=computed(()=>qualityIssues.value.slice((Math.min(qualityPage.value,issuePages.value)-1)*8,Math.min(qualityPage.value,issuePages.value)*8));
+    const groups=values=>Object.entries(values||{}).map(([label,value])=>({label,value}));
+    const ordered=values=>groups(values).sort((a,b)=>b.value-a.value||a.label.localeCompare(b.label)).slice(0,8);
+    const memberBreakdown=computed(()=>membership.value?[
+      {label:"Active",value:membership.value.activeCount,tone:"green"},{label:"Inactive",value:membership.value.inactiveCount},
+      {label:"Transferred",value:membership.value.transferredCount},{label:"Deceased",value:membership.value.deceasedCount},{label:"Archived",value:membership.value.archivedCount,tone:"gray"}]:[]);
+    const taskBreakdown=computed(()=>taskReport.value?[{label:"Completed",value:taskReport.value.completed,tone:"green"},{label:"Open",value:taskReport.value.open,tone:"amber"},{label:"Cancelled",value:taskReport.value.cancelled,tone:"gray"}]:[]);
+    const greetingBreakdown=computed(()=>greetingReport.value?[{label:"Marked shared",value:greetingReport.value.sharedCount,tone:"green"},{label:"Skipped",value:greetingReport.value.skippedCount,tone:"gray"},{label:"Awaiting action",value:Math.max(0,greetingReport.value.totalPrepared-greetingReport.value.sharedCount-greetingReport.value.skippedCount),tone:"amber"}]:[]);
+    return {...c,membership,taskReport,greetingReport,qualityFilter,qualityQuery,qualityPage,qualityIssues,issuePages,visibleIssues,groups,ordered,memberBreakdown,taskBreakdown,greetingBreakdown};
+  }
 };
 </script>
 <template>
     <main class="feature-page reports-page">
 
       <header class="page-heading"><div><h1>Reports</h1><p>Congregation statistics, data quality and diagnostics</p></div><button class="action-secondary" @click="loadData">Refresh</button></header>
-      <div class="report-grid">
-      <!-- Health Score Card -->
-      <div class="p-4 rounded-2xl bg-gradient-to-br from-indigo-500/10 via-purple-500/10 to-pink-500/10 border border-indigo-500/20 shadow-sm flex items-center justify-between">
-        <div>
-          <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Database Quality Score</div>
-          <div class="text-2xl font-black text-slate-900 dark:text-white mt-0.5">
-            {{ dataQuality?.healthScore !== undefined ? dataQuality.healthScore + '%' : 'Unavailable' }}
-          </div>
-          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {{ dataQuality?.inconsistencies?.length ? `${dataQuality.inconsistencies.length} record issue(s) detected` : (dataQuality ? 'No data quality issues detected' : 'Quality check not available') }}
-          </div>
-        </div>
-
+      <div class="report-metrics">
+        <div><span>Active members</span><strong>{{ membership?.activeCount ?? '—' }}</strong><small>{{ membership?.familiesCount ?? '—' }} households</small></div>
+        <div><span>Open tasks</span><strong>{{ taskReport?.open ?? '—' }}</strong><small>{{ taskReport?.overdue ?? '—' }} overdue</small></div>
+        <div><span>Upcoming events</span><strong>{{ churchStats?.events?.upcoming ?? '—' }}</strong><small>Scheduled or draft</small></div>
+        <div><span>Data quality</span><strong>{{ dataQuality?.healthScore!=null ? dataQuality.healthScore+'%' : '—' }}</strong><small>{{ dataQuality?.issuesFound ?? dataQuality?.inconsistencies?.length ?? '—' }} issues</small></div>
       </div>
-
-      <!-- Demographics Breakdown -->
-      <div class="sheet report-section">
-        <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider"> Member demographics</h3>
-        <div class="grid grid-cols-2 gap-2 text-xs">
-          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 flex justify-between items-center">
-            <span class="text-slate-600 dark:text-slate-400">Active Members</span>
-            <span class="font-extrabold text-slate-900 dark:text-white">{{ churchStats?.members?.activeCount || activeCount }}</span>
-          </div>
-          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 flex justify-between items-center">
-            <span class="text-slate-600 dark:text-slate-400">Inactive / Archived</span>
-            <span class="font-extrabold text-slate-900 dark:text-white">{{ (churchStats?.members?.inactiveCount || 0) + (churchStats?.members?.archivedCount || 0) }}</span>
-          </div>
-        </div>
-
-        <!-- Visual Age Distribution Bars -->
-        <div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-          <div class="text-[11px] font-bold text-slate-500">Demographic Distribution</div>
-
-          <div class="space-y-1.5 text-[11px]">
-            <div>
-              <div class="flex justify-between mb-0.5 text-slate-600 dark:text-slate-400">
-                <span>Children & Teens (&lt;18)</span>
-                <span class="font-bold">{{ members.filter(m => m.isChild || (getAge(m.dob) !== null && getAge(m.dob) < 18)).length }}</span>
-              </div>
-              <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div class="h-full bg-emerald-500 rounded-full" :style="{ width: `${totalCount ? (members.filter(m => m.isChild || (getAge(m.dob) !== null && getAge(m.dob) < 18)).length / totalCount * 100) : 0}%` }"></div>
-              </div>
-            </div>
-
-            <div>
-              <div class="flex justify-between mb-0.5 text-slate-600 dark:text-slate-400">
-                <span>Youth & Young Adults (18-35)</span>
-                <span class="font-bold">{{ members.filter(m => !m.isChild && getAge(m.dob) !== null && getAge(m.dob) >= 18 && getAge(m.dob) <= 35).length }}</span>
-              </div>
-              <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div class="h-full bg-indigo-500 rounded-full" :style="{ width: `${totalCount ? (members.filter(m => !m.isChild && getAge(m.dob) !== null && getAge(m.dob) >= 18 && getAge(m.dob) <= 35).length / totalCount * 100) : 0}%` }"></div>
-              </div>
-            </div>
-
-            <div>
-              <div class="flex justify-between mb-0.5 text-slate-600 dark:text-slate-400">
-                <span>Adults (36-59)</span>
-                <span class="font-bold">{{ members.filter(m => getAge(m.dob) !== null && getAge(m.dob) >= 36 && getAge(m.dob) < 60).length }}</span>
-              </div>
-              <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div class="h-full bg-blue-500 rounded-full" :style="{ width: `${totalCount ? (members.filter(m => getAge(m.dob) !== null && getAge(m.dob) >= 36 && getAge(m.dob) < 60).length / totalCount * 100) : 0}%` }"></div>
-              </div>
-            </div>
-
-            <div>
-              <div class="flex justify-between mb-0.5 text-slate-600 dark:text-slate-400">
-                <span>Senior Citizens (60+)</span>
-                <span class="font-bold">{{ members.filter(m => getAge(m.dob) !== null && getAge(m.dob) >= 60).length }}</span>
-              </div>
-              <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div class="h-full bg-purple-500 rounded-full" :style="{ width: `${totalCount ? (members.filter(m => getAge(m.dob) !== null && getAge(m.dob) >= 60).length / totalCount * 100) : 0}%` }"></div>
-              </div>
-            </div>
-          </div>
-        </div>
+      <div class="report-chart-grid">
+        <DistributionChart title="Membership records" description="Current lifecycle status" :entries="memberBreakdown" :total="membership?.totalRecords"/>
+        <DistributionChart title="Age distribution" description="Active members with recorded dates of birth" :entries="groups(membership?.ageGroups)" :total="membership?.activeCount"/>
+        <DistributionChart title="Tasks by status" description="All recorded tasks" :entries="taskBreakdown" :total="taskReport?.total"/>
+        <DistributionChart title="Greeting review · this year" description="Manually marked statuses, not delivery receipts" :entries="greetingBreakdown" :total="greetingReport?.totalPrepared"/>
+        <DistributionChart title="Church roles" description="Top eight active-member roles" :entries="ordered(membership?.roles)" :total="membership?.activeCount"/>
+        <DistributionChart title="Ministries" description="Top eight assigned ministries" :entries="ordered(membership?.ministries)" :total="membership?.activeCount"/>
       </div>
-
-      <!-- Task Completion Stats -->
-      <div class="sheet report-section">
-        <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider"> Task completion</h3>
-        <div class="grid grid-cols-3 gap-2 text-center text-xs">
-          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-            <div class="text-[10px] text-slate-400 uppercase font-bold">Total</div>
-            <div class="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">{{ tasks.length }}</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-            <div class="text-[10px] uppercase font-bold">Done</div>
-            <div class="text-base font-extrabold mt-0.5">{{ tasks.filter(t => t.status === 'completed').length }}</div>
-          </div>
-          <div class="p-2.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400">
-            <div class="text-[10px] uppercase font-bold">Overdue</div>
-            <div class="text-base font-extrabold mt-0.5">{{ overdueTasksCount }}</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Data quality Inconsistencies -->
-      <div class="sheet report-section">
-        <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-          <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider"> Data quality</h3>
-          <span class="text-xs text-indigo-600 dark:text-indigo-400 font-bold">{{ dataQuality?.inconsistencies?.length || 0 }} Issues</span>
-        </div>
-
-        <div v-if="dataQuality && !dataQuality?.inconsistencies?.length" class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
-
-          <span>No data quality issues detected.</span>
-        </div>
-
-        <p v-else-if="!dataQuality" class="muted">Data quality checks are unavailable.</p><div v-else class="space-y-2 max-h-64 overflow-y-auto">
-          <div v-for="(issue, idx) in (dataQuality?.inconsistencies || [])" :key="idx" class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 text-xs flex items-start gap-2">
-
-            <div class="flex-1">
-              <div class="font-bold text-slate-900 dark:text-white">{{ issue.name || 'Member Record' }}</div>
-              <div class="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">{{ issue.issue }}</div>
-            </div>
-            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400">{{ issue.type || 'Warning' }}</span>
-          </div>
-        </div>
-      </div>
-
+      <section class="sheet quality-workspace">
+        <div class="sheet-heading"><div><h2>Data quality</h2><p class="muted">{{ dataQuality?.totalChecked ?? '—' }} records checked · {{ dataQuality?.affectedRecords ?? '—' }} affected</p></div><span class="muted">{{ qualityIssues.length }} matching issues</span></div>
+        <div class="dashboard-filter-row"><label class="quality-search"><span class="sr-only">Search data quality issues</span><input type="search" v-model="qualityQuery" @input="qualityPage=1" placeholder="Find a name or issue"/></label><label class="quality-filter"><span>Severity</span><select v-model="qualityFilter" @change="qualityPage=1"><option value="all">All</option><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>WARNING</option></select></label></div>
+        <p v-if="!dataQuality" class="overview-empty">Data quality report unavailable.</p><p v-else-if="!visibleIssues.length" class="overview-empty">No matching issues.</p>
+        <div v-else class="quality-rows"><div v-for="(issue,index) in visibleIssues" :key="(issue.id||index)+issue.issue" class="quality-row"><span class="priority-tag" :class="['HIGH','CRITICAL'].includes(issue.severity||issue.type)?'priority-urgent':'priority-high'">{{ issue.severity || issue.type || 'Issue' }}</span><div><strong>{{ issue.memberName||issue.name||'Member record' }}</strong><small>{{ issue.issue }}</small></div><button v-if="issue.id && can('canManageMembers')" class="action-secondary" @click="openWorkspaceRecord('members',issue.id)">Open record</button></div></div>
+        <div v-if="issuePages>1" class="dashboard-footer"><button class="action-secondary" :disabled="qualityPage<=1" @click="qualityPage--">Previous</button><span>Page {{ Math.min(qualityPage,issuePages) }} of {{ issuePages }}</span><button class="action-secondary" :disabled="qualityPage>=issuePages" @click="qualityPage++">Next</button></div>
+      </section>
+      <div class="report-grid report-tools">
       <!-- Quick Duplicate Member Merger Tool -->
-      <div class="sheet report-section">
+      <div v-if="can('canManageMembers') && can('canDeleteMembers')" class="sheet report-section">
         <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
           <h3 class="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider"> Merge duplicate records</h3>
           <span class="text-[10px] text-slate-400">Reconcile Duplicates</span>
@@ -137,14 +61,14 @@ export default {
         <p class="text-xs text-slate-500 dark:text-slate-400">Merge a duplicate record into a primary member profile to consolidate contact and family details.</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           <div>
-            <label class="text-[11px] font-bold text-slate-700 dark:text-slate-300">Keep Primary Record</label>
+            <label for="merge-target" class="text-[11px] font-bold text-slate-700 dark:text-slate-300">Keep Primary Record</label>
             <select id="merge-target" class="w-full min-w-0 max-w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white">
               <option value="" disabled selected>Select primary member...</option>
               <option v-for="m in members" :key="m._id" :value="m._id">{{ m.name }} ({{ m.role || 'Member' }})</option>
             </select>
           </div>
           <div>
-            <label class="text-[11px] font-bold text-slate-700 dark:text-slate-300">Merge & Archive Duplicate</label>
+            <label for="merge-source" class="text-[11px] font-bold text-slate-700 dark:text-slate-300">Merge & Archive Duplicate</label>
             <select id="merge-source" class="w-full min-w-0 max-w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white">
               <option value="" disabled selected>Select duplicate to merge...</option>
               <option v-for="m in members" :key="m._id" :value="m._id">{{ m.name }} ({{ m.role || 'Member' }})</option>
@@ -154,8 +78,8 @@ export default {
         <button @click="() => {
           const t = document.getElementById('merge-target')?.value;
           const s = document.getElementById('merge-source')?.value;
-          if (!t || !s) return tg.showAlert('Please select both a primary member and a duplicate member.');
-          if (t === s) return tg.showAlert('Cannot merge a member into themselves.');
+          if (!t || !s) return showToast('Select both a primary member and a duplicate member.');
+          if (t === s) return showToast('Cannot merge a member into themselves.');
           mergeMemberAction(t, s);
         }" class="w-full py-2.5 rounded-xl btn-brand text-xs font-bold shadow-md">
           Merge profiles
@@ -172,21 +96,21 @@ export default {
               {{ errorStats.unresolved }} Unresolved
             </span>
             <span v-else class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-              0 Errors
+              {{ errorStats.unresolved === null ? "Status unavailable" : "0 unresolved" }}
             </span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 min-w-0">
             <button @click="loadErrorLogs" class="p-1.5 px-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-300">
                Refresh
             </button>
-            <button v-if="errorLogs.length > 0" @click="clearResolvedErrorsAction" class="p-1.5 px-2.5 rounded-xl border border-rose-200 dark:border-rose-900/40 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+            <button v-if="can('canEditSettings') && errorLogs.some(e=>e.resolved)" @click="clearResolvedErrorsAction" class="p-1.5 px-2.5 rounded-xl border border-rose-200 dark:border-rose-900/40 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[11px] font-bold text-rose-600 dark:text-rose-400">
                Purge Resolved
             </button>
           </div>
         </div>
 
         <p class="text-xs text-slate-500 dark:text-slate-400">
-          Automated audit trail capturing Telegram bot interactions, API exceptions, and system runtime errors. Inspect stack traces and click "Copy for Developer" to report issues.
+          Automated audit trail capturing Telegram bot interactions, API exceptions, and system runtime errors. Inspect stack traces and click "Copy detailseloper" to report issues.
         </p>
 
         <!-- Search and Filters Bar -->
@@ -196,7 +120,7 @@ export default {
               type="text"
               v-model="errorSearch"
               @keyup.enter="loadErrorLogs"
-              placeholder="Filter errors by message, endpoint, or user..."
+              aria-label="Search error logs" placeholder="Filter errors by message, endpoint, or user..."
               class="w-full py-1.5 pl-8 pr-3 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
 
@@ -212,7 +136,7 @@ export default {
                 { id: 'express', label: 'API' }
               ]"
               :key="flt.id"
-              @click="errorFilter = flt.id"
+              @click="errorFilter = flt.id" :aria-pressed="errorFilter===flt.id"
               class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all"
               :class="errorFilter === flt.id ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
             >
@@ -228,7 +152,7 @@ export default {
 
         <div v-else-if="!errorLogs.length" class="py-6 text-center rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-400">
 
-          No errors recorded matching this criteria. System operating smoothly!
+          No matching error records in this view.
         </div>
 
         <div v-else class="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
@@ -273,10 +197,10 @@ export default {
                   class="px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/80 text-indigo-600 dark:text-indigo-400 font-bold text-[10px] flex items-center gap-1 transition-all"
                   title="Copy full markdown report to send to developer"
                 >
-                   Copy for Dev
+                   Copy details
                 </button>
                 <button
-                  v-if="!err.resolved"
+                  v-if="can('canEditSettings') && !err.resolved"
                   @click="resolveErrorLogAction(err._id)"
                   class="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 text-emerald-600 dark:text-emerald-400 font-bold text-[10px] flex items-center gap-1 transition-all"
                   title="Mark as investigated and resolved"
@@ -284,7 +208,7 @@ export default {
                    Resolve
                 </button>
                 <button
-                  @click="deleteErrorLogAction(err._id)"
+                  v-if="can('canEditSettings')" @click="deleteErrorLogAction(err._id)"
                   class="p-1 rounded-lg text-slate-400 hover:text-rose-500 transition-all text-[11px]"
                   title="Delete log"
                 >Delete</button>

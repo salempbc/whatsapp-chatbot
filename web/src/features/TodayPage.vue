@@ -1,47 +1,130 @@
 <script setup>
-import { computed } from 'vue';
-import WorkspaceIcon from '../components/WorkspaceIcon.vue';
-import { hasPermission } from '../lib/navigation.js';
-const props = defineProps({ context: { type: Object, required: true } });
-const c = props.context; // shared feature state; refs stay reactive across lazy views
-const today = new Intl.DateTimeFormat('en-IN', { weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone:'Asia/Kolkata' }).format(new Date());
-const allowed = key => hasPermission(c.currentUser.value, key);
-const todayMMDD = new Intl.DateTimeFormat('en-CA',{month:'2-digit',day:'2-digit',timeZone:'Asia/Kolkata'}).formatToParts(new Date());
-const todayKey = todayMMDD.find(p=>p.type==='month').value+'-'+todayMMDD.find(p=>p.type==='day').value;
-const dateOrder = item => (item.mmdd < todayKey ? '1-' : '0-') + (item.mmdd || '99-99');
-const upcoming = computed(() => [...(c.upcomingEvents.value?.birthdays || []).map(item=>({...item, kind:'Birthday'})), ...(c.upcomingEvents.value?.weddings || []).map(item=>({...item, kind:'Anniversary'}))].sort((a,b)=>dateOrder(a).localeCompare(dateOrder(b))).slice(0,6));
-const dateKey = new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Kolkata", year:"numeric",month:"2-digit",day:"2-digit" }).format(new Date());
-const scheduled = computed(() => c.churchEvents.value.filter(e => e.status !== "cancelled" && String(e.startDate || "").slice(0,10) >= dateKey).sort((a,b)=>String(a.startDate).localeCompare(String(b.startDate))));
-const events = computed(() => scheduled.value.slice(0,5));
+import { computed, ref } from "vue";
+import WorkspaceIcon from "../components/WorkspaceIcon.vue";
+import ScheduleStatus from "../components/ScheduleStatus.vue";
+import { hasPermission } from "../lib/navigation.js";
+const props=defineProps({context:{type:Object,required:true}});
+const c=props.context;
+const data=computed(()=>c.workspaceOverview.value);
+const allowed=key=>hasPermission(c.currentUser.value,key);
+const today=computed(()=>new Intl.DateTimeFormat("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Kolkata"}).format(data.value?.date?new Date(data.value.date+"T00:00:00Z"):new Date()));
+const count=value=>Number.isFinite(value)?value:"—";
+const tasks=computed(()=>data.value?.tasks);
+const greetings=computed(()=>data.value?.greetings);
+const agenda=computed(()=>data.value?.agenda);
+const membership=computed(()=>data.value?.membership);
+const taskView=ref("due");
+const busy=ref(null);
+const issue=ref("");
+const range=ref(7);
+const selection=computed(()=>tasks.value?.[taskView.value]||[]);
+const stats=computed(()=>tasks.value?.stats);
+const metrics=computed(()=>[
+  allowed("canSendGreetings")&&{label:"Celebrations today",value:greetings.value?.today,sub:greetings.value?greetings.value.pending+" drafts to review":"Unavailable",icon:"heart",page:"upcoming"},
+  allowed("canManageTasks")&&{label:"Open tasks",value:stats.value?.active,sub:stats.value?stats.value.overdue+" overdue":"Unavailable",icon:"tasks",page:"tasks",tone:stats.value?.overdue>0?"attention":""},
+  allowed("canManageEvents")&&{label:"Events · next 30 days",value:agenda.value?.total,sub:"Open church calendar",icon:"calendar",page:"events"},
+  allowed("canManageMembers")&&{label:"Active members",value:membership.value?.active,sub:membership.value?membership.value.families+" households":"Unavailable",icon:"people",page:"members"}
+].filter(Boolean));
+const dayAfter=(date,n)=>{const d=new Date(date+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+const agendaItems=computed(()=>{
+  if(!data.value?.date)return [];
+  const end=dayAfter(data.value.date,range.value-1);
+  return (agenda.value?.events||[]).filter(e=>e.startDate<=end);
+});
+const visibleCelebrations=computed(()=>greetings.value?.upcoming?.slice(0,6)||[]);
+const dateLabel=iso=>{const date=new Date(String(iso||"").slice(0,10)+"T00:00:00Z");return Number.isFinite(date.getTime())?new Intl.DateTimeFormat("en-IN",{day:"numeric",month:"short",timeZone:"Asia/Kolkata"}).format(date):"No date";};
+const celebrationDate=key=>{const year=Number(data.value?.date?.slice(0,4)||new Date().getFullYear())+(key<data.value?.date?.slice(5)?1:0);return dateLabel(year+"-"+key);};
+const complete=async task=>{
+  if(busy.value)return;
+  busy.value=task._id;issue.value="";
+  try{await c.completeDashboardTask(task._id);}catch(e){issue.value=e.message||"Could not complete task.";}finally{busy.value=null;}
+};
+const openTasks=(filter="all")=>{c.taskFilter.value=filter;c.navigatePage("tasks");};
+const updated=computed(()=>data.value?.generatedAt?new Intl.DateTimeFormat("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:true,timeZone:"Asia/Kolkata"}).format(new Date(data.value.generatedAt)):"");
+const totalTasks=computed(()=>stats.value?.total||0);
+const completion=computed(()=>totalTasks.value?Math.round(stats.value.completed/totalTasks.value*100):0);
 </script>
 <template>
-  <main class="today-page">
-    <div class="today-heading"><div><p class="today-date">{{ today }}</p><h1>Today</h1></div><button v-if="allowed('canManageMembers')" class="workspace-primary" @click="c.openMemberForm()">+ Add member</button></div>
-    <div class="today-metrics">
-      <button v-if="allowed('canSendGreetings')" class="overview-metric" @click="c.currentTab.value='upcoming'"><span class="metric-label"><WorkspaceIcon name="heart"/>Celebrations</span><strong>{{ c.upcomingEvents.value.birthdays.length + c.upcomingEvents.value.weddings.length }}</strong><small>Next 30 days <WorkspaceIcon name="arrow"/></small></button>
-      <button v-if="allowed('canManageEvents')" class="overview-metric" @click="c.currentTab.value='events'"><span class="metric-label"><WorkspaceIcon name="calendar"/>Upcoming events</span><strong>{{ scheduled.length }}</strong><small>Calendar <WorkspaceIcon name="arrow"/></small></button>
-      <button v-if="allowed('canManageTasks')" class="overview-metric" @click="c.currentTab.value='tasks'"><span class="metric-label"><WorkspaceIcon name="tasks"/>Open tasks</span><strong>{{ c.taskStats.value.active ?? 0 }}</strong><small>View task list <WorkspaceIcon name="arrow"/></small></button>
-    </div>
-    <div class="today-grid">
-      <section v-if="allowed('canSendGreetings')" class="overview-panel">
-        <div class="overview-panel-head"><div><h2>Upcoming celebrations</h2></div><button class="overview-link" @click="c.currentTab.value='upcoming'">View all <WorkspaceIcon name="arrow"/></button></div>
-        <div v-if="upcoming.length" class="overview-list"><div v-for="(item,index) in upcoming" :key="item._id || item.name + index" class="overview-list-row"><span class="overview-initial">{{ (item.name || item.member?.name || 'M').slice(0,1) }}</span><div><strong>{{ item.name || item.member?.name || 'Member' }}</strong><small>{{ item.kind }}</small></div><span>{{ item.isToday ? 'Today' : item.mmdd || item.date || '' }}</span></div></div>
-        <p v-else class="overview-empty">No upcoming celebrations.</p>
-      </section>
-      <section v-if="allowed('canManageEvents')" class="overview-panel">
-        <div class="overview-panel-head"><div><h2>Calendar</h2></div><button class="overview-link" @click="c.currentTab.value='events'">Open calendar <WorkspaceIcon name="arrow"/></button></div>
-        <div v-if="events.length" class="overview-list"><div v-for="event in events" :key="event._id || event.title" class="overview-list-row"><span class="overview-initial"><WorkspaceIcon name="calendar"/></span><div><strong>{{ event.title || event.name }}</strong><small>{{ (event.category || 'Event').replace(/_/g,' ') }}</small></div><span>{{ event.startDate ? new Date(event.startDate + (event.startDate.length===10 ? "T00:00:00" : "")).toLocaleDateString("en-IN",{day:"numeric",month:"short"}) : "" }}</span></div></div>
-        <p v-else class="overview-empty">No scheduled events.</p>
-      </section>
-      <section v-if="allowed('canManageTasks')" class="overview-panel">
-        <div class="overview-panel-head"><div><h2>Administrative tasks</h2></div><button class="overview-link" @click="c.currentTab.value='tasks'">Manage tasks <WorkspaceIcon name="arrow"/></button></div>
-        <div class="overview-task-counts"><div><strong>{{ c.taskStats.value.overdue ?? 0 }}</strong><small>Overdue</small></div><div><strong>{{ c.taskStats.value.completed ?? 0 }}</strong><small>Completed</small></div></div>
-        <button class="overview-link" @click="c.openTaskForm()">+ New task</button>
-      </section>
-      <section v-if="allowed('canManageMembers')" class="overview-panel">
-        <div class="overview-panel-head"><div><h2>People</h2></div></div>
-        <div class="overview-quick-actions"><button @click="c.currentTab.value='members'"><WorkspaceIcon name="people"/>Browse members <WorkspaceIcon name="arrow"/></button><button @click="c.openMemberForm()"><WorkspaceIcon name="document"/>Register a member <WorkspaceIcon name="arrow"/></button></div>
-      </section>
+  <main class="today-page desktop-dashboard">
+    <header class="today-heading dashboard-heading">
+      <div><p class="today-date">{{ today }} · IST</p><h1>Today</h1></div>
+      <div class="dashboard-heading-actions">
+        <span v-if="updated" class="last-updated">Updated {{ updated }}</span>
+        <button class="action-secondary" @click="c.loadData"><WorkspaceIcon name="refresh"/> Refresh</button>
+        <button v-if="allowed('canManageMembers')" class="workspace-primary" @click="c.openMemberForm()">+ Add member</button>
+      </div>
+    </header>
+    <div v-if="data?.unavailable?.length" class="dashboard-warning" role="status">Some sections could not be loaded. Refresh to retry. Unavailable values are shown as a dash.</div>
+    <section v-if="metrics.length" class="dashboard-metrics" aria-label="Key church information">
+      <button v-for="metric in metrics" :key="metric.label" :class="['dashboard-metric',metric.tone]" @click="c.navigatePage(metric.page)">
+        <span class="dashboard-metric-icon"><WorkspaceIcon :name="metric.icon"/></span>
+        <span class="metric-label">{{ metric.label }}</span><strong>{{ count(metric.value) }}</strong>
+        <span class="metric-caption">{{ metric.sub }}<WorkspaceIcon name="arrow"/></span>
+      </button>
+    </section>
+
+    <div class="dashboard-layout">
+      <div class="dashboard-column">
+        <section v-if="allowed('canManageTasks')" class="overview-panel dashboard-panel" aria-labelledby="task-queue-title">
+          <div class="overview-panel-head"><div><h2 id="task-queue-title">Action queue</h2><p>Follow-ups requiring attention</p></div><button class="overview-link" @click="openTasks('all')">All tasks <WorkspaceIcon name="arrow"/></button></div>
+          <div class="dashboard-filter-row">
+            <div class="seg" aria-label="Task priority view"><button v-for="view in [{id:'due',label:'Due / overdue'},{id:'urgent',label:'High priority'}]" :key="view.id" :aria-pressed="taskView===view.id" @click="taskView=view.id">{{ view.label }}</button></div>
+            <button class="action-secondary" @click="c.openTaskForm()">+ Task</button>
+          </div>
+          <p v-if="issue" class="dashboard-warning" role="alert">{{ issue }}</p>
+          <p v-if="!tasks" class="overview-empty">Task information is unavailable.</p>
+          <p v-else-if="!selection.length" class="overview-empty">No tasks in this view.</p>
+          <div v-else class="dashboard-task-list">
+            <div class="dashboard-task-header" aria-hidden="true"><span>Task &amp; assignee</span><span>Due</span><span>Priority</span><span>Action</span></div>
+            <div v-for="task in selection" :key="task._id" class="dashboard-task-row">
+              <button class="dashboard-record" @click="c.openWorkspaceRecord('tasks',task._id)"><strong>{{ task.title }}</strong><small>{{ task.assignee || 'Unassigned' }} · {{ (task.status||'todo').replace(/_/g,' ') }}</small></button>
+              <span :class="['due-label',task.dueDate && task.dueDate<data.date?'late':'']">{{ dateLabel(task.dueDate) }}<small v-if="task.dueTime">{{ task.dueTime }}</small></span>
+              <span :class="['priority-tag','priority-'+task.priority]">{{ task.priority || 'Normal' }}</span>
+              <button class="action-secondary complete-task" :disabled="busy!==null" :aria-label="'Complete '+task.title" @click="complete(task)"><WorkspaceIcon name="check"/><span>{{ busy===task._id?'Saving…':'Done' }}</span></button>
+            </div>
+          </div>
+          <div class="dashboard-footer" v-if="stats"><span>{{ stats.active }} open · {{ stats.overdue }} overdue</span><button class="overview-link" @click="openTasks('overdue')">View overdue</button></div>
+        </section>
+        <section v-if="allowed('canManageEvents')" class="overview-panel dashboard-panel" aria-labelledby="agenda-title">
+          <div class="overview-panel-head"><div><h2 id="agenda-title">Church agenda</h2><p>Upcoming scheduled events</p></div><button class="overview-link" @click="c.openEventForm()">+ Event</button></div>
+          <div class="dashboard-filter-row"><div class="seg" aria-label="Agenda range"><button v-for="days in [7,14,30]" :key="days" :aria-pressed="range===days" @click="range=days">{{ days }} days</button></div><button class="overview-link" @click="c.navigatePage('events')">Calendar <WorkspaceIcon name="arrow"/></button></div>
+          <p v-if="!agenda" class="overview-empty">Agenda unavailable.</p>
+          <p v-else-if="!agendaItems.length" class="overview-empty">No scheduled events in the next {{ range }} days.</p>
+          <div v-else class="agenda-list"><button v-for="event in agendaItems" :key="event._id" class="dashboard-agenda-row" @click="c.openWorkspaceRecord('events',event._id)">
+            <span class="agenda-date"><strong>{{ event.startDate.slice(-2) }}</strong><small>{{ dateLabel(event.startDate).split(' ').slice(1).join(' ') }}</small></span>
+            <span class="agenda-description"><strong>{{ event.title }}</strong><small>{{ event.venue || 'Church' }} · {{ (event.category||'Event').replace(/_/g,' ') }}</small></span>
+            <span class="agenda-time">{{ event.isAllDay?'All day':event.startTime||'Time unset' }}</span><WorkspaceIcon name="arrow"/>
+          </button></div>
+          <div v-if="agenda?.total>agenda.events.length" class="dashboard-footer"><span>First {{ agenda.events.length }} of {{ agenda.total }} events in 30 days.</span></div>
+        </section>
+      </div>
+
+      <div class="dashboard-column">
+        <section v-if="allowed('canSendGreetings')" class="overview-panel dashboard-panel">
+          <div class="overview-panel-head"><div><h2>Greeting review</h2><p>Today's private review</p></div><button class="overview-link" @click="c.navigatePage('upcoming')">Open <WorkspaceIcon name="arrow"/></button></div>
+          <div v-if="greetings" class="greeting-dashboard">
+            <div class="greeting-totals"><div><strong>{{ greetings.pending }}</strong><span>To review</span></div><div><strong>{{ greetings.shared }}</strong><span>Marked shared</span></div><div><strong>{{ greetings.skipped }}</strong><span>Skipped</span></div></div>
+            <div v-if="greetings.drafts" class="dashboard-stacked" role="img" :aria-label="greetings.shared+' marked shared, '+greetings.pending+' to review, '+greetings.skipped+' skipped'"><span class="chart-done" :style="{flex:greetings.shared}"></span><span class="chart-open" :style="{flex:greetings.pending}"></span><span class="chart-skipped" :style="{flex:greetings.skipped}"></span></div>
+            <p v-else class="muted">No drafts recorded yet.</p>
+            <button class="action-primary full-width" @click="c.navigatePage('upcoming')">{{ greetings.drafts?'Review greetings':'Open greetings' }}</button>
+          </div><p v-else class="overview-empty">Greeting information is unavailable.</p>
+        </section>
+        <section v-if="allowed('canSendGreetings')" class="overview-panel dashboard-panel">
+          <div class="overview-panel-head"><div><h2>Celebrations</h2><p>Next 30 days <span v-if="greetings">· {{ greetings.upcomingCount }} total</span></p></div><button class="overview-link" @click="c.navigatePage('upcoming')">View all</button></div>
+          <p v-if="!greetings" class="overview-empty">Celebration information is unavailable.</p><p v-else-if="!visibleCelebrations.length" class="overview-empty">No celebrations recorded.</p>
+          <div v-else class="celebration-dashboard"><div v-for="(item,i) in visibleCelebrations" :key="item.name+item.date+i" class="celebration-dash-row"><span class="overview-initial"><WorkspaceIcon :name="item.type==='wedding'?'heart':'calendar'"/></span><div><strong>{{ item.name }}<template v-if="item.spouseName"> &amp; {{ item.spouseName }}</template></strong><small>{{ item.type==='wedding'?'Anniversary':'Birthday' }}</small></div><time :class="{late:item.isToday}">{{ item.isToday?'Today':celebrationDate(item.date) }}</time></div></div>
+        </section>
+        <section v-if="allowed('canManageTasks') && stats" class="overview-panel dashboard-panel">
+          <div class="overview-panel-head"><div><h2>Task completion</h2><p>All recorded tasks</p></div><button class="overview-link" @click="openTasks('completed')">Completed</button></div>
+          <div class="dashboard-chart"><div class="chart-number"><strong>{{ completion }}%</strong><span>{{ stats.completed }} of {{ totalTasks }} tasks</span></div><div class="dashboard-stacked" role="img" :aria-label="completion+' percent complete'"><span :style="{flex:stats.completed}" class="chart-done"></span><span :style="{flex:stats.active}" class="chart-open"></span><span :style="{flex:Math.max(0,totalTasks-stats.completed-stats.active)}" class="chart-skipped"></span></div><div class="chart-legend"><span><i class="chart-done"/>Completed {{ stats.completed }}</span><span><i class="chart-open"/>Open {{ stats.active }}</span><span><i class="chart-skipped"/>Other {{ Math.max(0,totalTasks-stats.completed-stats.active) }}</span></div></div>
+        </section>
+        <section v-if="allowed('canEditSettings')" class="overview-panel dashboard-panel">
+          <div class="overview-panel-head"><div><h2>Automations today</h2><p>Indian Standard Time</p></div><button class="overview-link" @click="c.navigatePage('settings')">Settings</button></div><ScheduleStatus :value="data?.scheduler"/>
+        </section>
+        <section v-if="allowed('canManageMembers')" class="overview-panel dashboard-panel">
+          <div class="overview-panel-head"><h2>People</h2><button class="overview-link" @click="c.navigatePage('members')">Directory</button></div><div class="overview-quick-actions"><button @click="c.openFastEntry()"><WorkspaceIcon name="people"/> Fast entry <WorkspaceIcon name="arrow"/></button><button @click="c.openImportModal()"><WorkspaceIcon name="document"/> Import member CSV <WorkspaceIcon name="arrow"/></button></div>
+        </section>
+      </div>
     </div>
   </main>
 </template>
